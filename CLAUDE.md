@@ -1,0 +1,59 @@
+# App Mutina Beach Academy (MBA): istruzioni per Claude
+
+Questa è l'app gestionale della **Mutina Beach Academy**, scuola di beach volley con due sedi, Modena e Mantova. Ha sostituito APPpalestre.
+È online su **https://app.mutinabeachacademy.it** (Netlify) e usa **Supabase** (progetto `gqqgbldavgsiogstigud`) per database, accessi, file e funzioni.
+
+Chi ti scrive di solito è **Davis Krumins**, responsabile della scuola e allenatore, oppure **Lorena Nania**. Rispondi in italiano, semplice e diretto: non sono programmatori. Spiega cosa cambia per chi usa l'app, non il codice.
+
+## Come è fatta
+
+```
+app/                  l'app (pagina unica, niente build): index.html, app.js, styles.css, sw.js, config.js
+supabase/sql/         modifiche al database, numerate in ordine (1_schema.sql … 62_trello.sql)
+supabase/functions/   funzioni Supabase (Deno): email, pagamenti Stripe, calendari FIPAV/AIBVC, risultati, push, ASI…
+netlify.toml          Netlify pubblica la cartella app/
+```
+
+- `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
+- **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
+- **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 63). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+
+## Come si pubblica una modifica
+
+1. Lavora su un **branch nuovo** e apri una **pull request**: Netlify crea un'anteprima con un link. Dai il link a Davis, che la prova dal telefono.
+2. Quando Davis approva e la pull request entra in `main`, Netlify mette online l'app da solo.
+3. Se la modifica ha anche un **file SQL**, dillo chiaramente a Davis: va copiato e incollato nell'SQL Editor di Supabase **prima** di approvare la modifica all'app. Non eseguire mai SQL sul database da solo.
+4. Le **funzioni Supabase** (`supabase/functions/…`) si aggiornano a mano dal pannello di Supabase. Dopo ogni aggiornamento, "Verify JWT" deve restare **spento** (OFF).
+
+## Regole di sicurezza (non derogabili)
+
+- Mai mettere nel codice la chiave `service_role` di Supabase, le chiavi Stripe, Brevo, ASI o altre password: stanno solo nei "Secrets" di Supabase. In `config.js` va solo la chiave pubblica (anon).
+- Nessun dato personale di iscritti nel repository: niente elenchi di nomi, email, telefoni, codici fiscali, pagamenti. Gli import di dati si fanno con file tenuti fuori da qui.
+- Mai cancellare dati o tabelle senza che Davis lo chieda esplicitamente e confermi.
+- Il tesseramento ASI automatico resta **spento**. Nessun messaggio WhatsApp parte senza che Davis lo mandi.
+- I certificati medici sono dati sanitari: stanno nel bucket privato `certificati` e si aprono solo con link temporanei.
+
+## Regole della scuola (usale quando modifichi l'app)
+
+- **Corsi:** gruppi per livello (Easy Beach, First, Skill, Game, Competition, Competition+), con posti, allenatore e orario fissi. Formule Standard, Under, My6, Super8; 1 o 2 volte a settimana; quadrimestre o stagione; Pak 11 (11 ingressi, senza gruppo fisso).
+- **Calendario 2026/27:** 1° quadrimestre fino al 22 gennaio 2027, 2° dal 25 gennaio al 17 maggio 2027. Under = nati dal 1/1/2009. Tessera associativa 35 €.
+- **Recuperi:** chi avvisa con "Non ci sono" prima che la lezione inizi ha un recupero. Si prenota fino al minuto prima, nello stesso livello o in uno inferiore, anche nell'altra sede. Non è garantito (dipende dai posti) e scade a fine quadrimestre. My6 recupera solo in My6; Standard può andare in Super8 senza superare le 8 persone. Lezione annullata dalla scuola = recupero per tutti.
+- **Prova gratuita** per chi non è iscritto; la valutazione (livello e gruppo) la fa il responsabile, poi parte la proposta. L'abbonamento si compra dall'app solo dopo la proposta.
+- **Pagamenti:** carta o addebito SEPA in app, oppure "segna pagato in sede". Rate possibili sopra i 200 €. Chi inizia a quadrimestre in corso paga in proporzione (arrotondato all'euro).
+- **Allenatori:** Davis, Biga, Bedo, Stefania, Simone, Guado, Claudio, Max (più Babolin). Segnano le presenze la sera stessa; possono chiedere un sostituto o segnare "Sarò assente". Compenso a lezione diverso per ognuno; lezione annullata non pagata.
+- **Squadra non allenatori:** Lorena (social), Virginia (tornei, eventi, community).
+- **Tornei:** formule scelte dall'allenatore (gironi + tabellone Gold/Silver/Bronze, doppia eliminazione…), finale 3°/4° posto; risultati inseriti dallo staff.
+- **Stile:** colori #343755, #88b9f1, #f9db8f, #fef18c; titoli Lilita One. Testi in italiano semplice, frasi corte, niente gergo tecnico. Pulsanti grandi, l'app si usa dal telefono.
+
+## Cose da fare e "Oggi"
+
+- `compiti` (SQL 61, 62): cose da fare con scadenza, persona principale (`assegnato_a`) e `coinvolti`, argomento (`etichetta`), ripetizione, compiti privati. Le schede Trello sono state importate con chiave `trello:…`.
+- `oggi_tocca_a_te()` raccoglie tutto quello che aspetta il responsabile; `giro_del_mattino()` parte alle 6:30 UTC (pg_cron `mba-mattino`) e manda le email.
+- `collaboratori` = la squadra (allenatori + altri), gestita dalla sezione "Squadra".
+
+## Prima di consegnare una modifica
+
+- Controlla la sintassi: `node --check app/app.js`.
+- Prova la modifica in modalità demo (config vuoto) e su un telefono stretto (390 px).
+- Scrivi a Davis in 3-5 righe: cosa cambia, se c'è un SQL da incollare, il link dell'anteprima.

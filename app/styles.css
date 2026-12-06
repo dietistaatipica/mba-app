@@ -1,0 +1,211 @@
+/* App MBA: blu notte #343755, azzurro #88B9F1, sabbia #F9DB8F, giallo #FEF18C */
+:root{--notte:#343755;--scheda:#42466B;--scuro:#262943;--azzurro:#88B9F1;--sabbia:#F9DB8F;--giallo:#FEF18C;--crema:#FBF3D0;--tenue:#D7DCF3;
+  --alone:0 0 0 1px rgba(254,241,140,.22),0 0 26px rgba(254,241,140,.16)}
+*{box-sizing:border-box;min-width:0}
+html{color-scheme:dark}
+body{margin:0;background:var(--notte) radial-gradient(circle at 20% 0,rgba(136,185,241,.28),transparent 55%) fixed;color:var(--crema);
+  font:17px/1.45 "Nunito Sans",system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.wrap{max-width:520px;margin:0 auto;padding:20px 20px 48px;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:"Lilita One",sans-serif;font-weight:400;line-height:1.05;margin:0;color:var(--giallo);text-transform:uppercase;text-wrap:balance}
+h1{font-size:34px}h2{font-size:24px}
+p{margin:0}
+.brand{font-size:12px;font-weight:800;letter-spacing:2px}
+.hand{font-family:"Caveat Brush",cursive;font-size:20px;letter-spacing:.5px}
+.muted{color:var(--tenue);font-size:15px}
+.hero{margin:-20px -20px 0;padding:32px 20px 26px;background:linear-gradient(180deg,var(--notte) 0%,var(--azzurro) 62%,var(--giallo) 100%);display:flex;flex-direction:column;gap:6px}
+.marchio{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.marchio img{width:56px;height:56px;border-radius:16px;box-shadow:0 0 0 2px rgba(254,241,140,.55),0 6px 18px rgba(0,0,0,.3)}
+.targhe{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.targa{background:var(--scuro);color:var(--giallo);font-weight:800;font-size:15px;border-radius:999px;padding:6px 14px}
+.targa.chiara{background:rgba(255,255,255,.55);color:var(--scuro)}
+.targa.mini{font-size:12px;padding:3px 10px;white-space:nowrap}
+.targa.mini.vuota{background:transparent;color:var(--sabbia);border:1px dashed var(--sabbia)}
+.chi{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+select{font:inherit;color:inherit;min-height:48px;border-radius:16px;border:2px solid rgba(251,247,236,.45);background:var(--scuro);padding:8px 14px;width:100%}
+.hero .sub{color:var(--scuro);font-weight:800;font-size:15px}
+.card{background:var(--scheda);border-radius:26px;padding:18px;box-shadow:var(--alone);display:flex;flex-direction:column;gap:10px;animation:entra .3s ease}
+.card.oro{background:var(--giallo);color:var(--scuro);box-shadow:none}
+.card.oro h2{color:var(--scuro)}
+.card.oro .muted{color:var(--scuro)}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.row b{white-space:nowrap}
+.total{border-top:1px dashed rgba(251,247,236,.4);padding-top:10px;font-size:19px;font-weight:800}
+.price{font-family:"Lilita One",sans-serif;font-size:40px;line-height:1}
+.strike{text-decoration:line-through;opacity:.7;font-weight:700}
+.count{display:flex;gap:8px}
+.count div{flex:1;background:var(--scuro);color:var(--giallo);border-radius:16px;padding:8px 4px;text-align:center}
+.count b{display:block;font-family:"Lilita One",sans-serif;font-size:26px;font-weight:400;line-height:1}
+.count span{font-size:12px;color:var(--crema)}
+label{font-size:14px;font-weight:800;display:flex;flex-direction:column;gap:6px}
+input{font:inherit;color:inherit;min-height:46px;border-radius:16px;border:2px solid rgba(251,247,236,.45);background:rgba(0,0,0,.18);padding:8px 14px;width:100%}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--azzurro);outline-offset:2px}
+button{font:inherit;font-weight:800;cursor:pointer;min-height:44px;border-radius:22px;border:0;padding:0 16px;font-size:15px;transition:transform .12s ease,background-color .2s ease}
+button:active{transform:scale(.96)}
+button[disabled]{opacity:.55;cursor:default}
+.btn{background:var(--giallo);color:var(--scuro)}
+.btn.notte{background:var(--scuro);color:var(--giallo)}
+.btn.vuoto{background:transparent;color:var(--crema);border:1.5px solid var(--crema)}
+.link{background:none;min-height:44px;color:var(--crema);text-decoration:underline;padding:0}
+.seg{display:flex;gap:8px}
+.seg button{flex:1;background:transparent;color:var(--crema);border:1.5px dashed rgba(251,247,236,.65);font-size:14px;padding:0 8px;min-height:38px}
+.seg button[aria-pressed=true]{background:var(--giallo);color:var(--scuro);border:1.5px solid var(--giallo)}
+.card.oro .seg button{color:var(--scuro);border-color:rgba(38,41,67,.6)}
+.card.oro .seg button[aria-pressed=true]{background:var(--scuro);color:var(--giallo);border:2px solid var(--scuro)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:488px;margin:0 auto;background:var(--scuro);color:var(--crema);
+  border-radius:18px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.4);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.on{opacity:1;transform:none}
+.demo{background:var(--scuro);border-radius:14px;padding:8px 12px;font-size:13px;color:var(--azzurro)}
+.pagina{display:flex;flex-direction:column;gap:16px}
+nav .seg{flex-wrap:wrap}
+nav .seg button{font-size:13px;padding:0 4px;min-height:38px;flex:1 1 30%}
+.numeri{display:flex;gap:8px}
+.numeri div{flex:1;background:var(--scuro);border-radius:18px;padding:12px 6px;text-align:center}
+.numeri b{display:block;font-family:"Lilita One",sans-serif;font-weight:400;font-size:24px;line-height:1.1;color:var(--giallo)}
+.numeri span{font-size:12px;color:var(--tenue)}
+.lista{display:flex;flex-direction:column}
+.riga{display:flex;flex-direction:column;gap:6px;padding:14px 0;border-top:1px dashed rgba(251,247,236,.28)}
+.riga:first-child{border-top:0;padding-top:4px}
+.riga.nuova{border-left:4px solid var(--giallo);padding-left:10px}
+.azione{display:flex;flex-direction:column;gap:10px;align-items:stretch}
+.btn.piccolo{min-height:36px;font-size:13px;padding:0 12px;border-radius:18px;align-self:flex-start}
+.allerta{color:var(--sabbia);font-weight:800;font-size:15px}
+.ok{color:var(--azzurro);font-weight:800;font-size:15px}
+a.link{display:inline-flex;align-items:center;font-weight:800}
+input[type=search]{min-height:48px}
+input::placeholder{color:rgba(215,220,243,.6)}
+@keyframes entra{from{opacity:0;transform:translateY(10px)}}
+@media (prefers-reduced-motion:reduce){.card{animation:none}button,.toast{transition:none}}
+
+.versione{text-align:center;font-size:12px;color:var(--tenue);opacity:.7;margin-top:8px}
+.giorni{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.giorni .btn{min-width:52px;font-size:24px;line-height:1;padding:0;align-self:auto}
+.giorno{font-family:"Lilita One",sans-serif;font-weight:400;font-size:20px;text-align:center;text-transform:capitalize;flex:1}
+.presenza{font:inherit;font-weight:800;font-size:15px;min-height:44px;min-width:104px;border-radius:999px;cursor:pointer;border:2px dashed var(--sabbia);background:transparent;color:var(--sabbia)}
+.presenza[aria-pressed=true]{border:2px solid var(--giallo);background:var(--giallo);color:var(--scuro)}
+.presenza:focus-visible,select:focus-visible{outline:3px solid var(--azzurro);outline-offset:2px}
+.tel{font-size:14px;min-height:32px}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;font-weight:800;min-height:44px;border-radius:22px;padding:0 16px;font-size:15px}
+a.btn.piccolo{min-height:36px;font-size:13px;padding:0 12px;border-radius:18px}
+.capo{text-transform:capitalize}
+.spunta{display:flex;gap:10px;align-items:flex-start;font-size:14px;font-weight:400}
+.spunta input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px}
+input[type=file]{padding:10px;font-size:14px}
+[hidden]{display:none!important}
+
+.media{display:block;width:100%;max-height:520px;object-fit:cover;border-radius:14px;background:#2b2d4a;margin-bottom:8px}
+.punteggio{display:flex;gap:8px;align-items:center}.punteggio input{width:64px;min-height:44px;text-align:center}
+.leggero{font-weight:400}
+
+.punteggio input[type=number]{-moz-appearance:textfield;appearance:textfield;text-align:center;padding-left:4px;padding-right:4px}
+.punteggio input[type=number]::-webkit-outer-spin-button,.punteggio input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+/* Palinsesto della settimana */
+body.largo .wrap{max-width:1320px}
+.settimana{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.giornata{grid-column:1/-1}
+.giornata>.hand{margin:6px 0 0}
+.giornata.oggi>.hand{color:var(--giallo)}
+.giornata{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.giornata>.hand{grid-column:1/-1}
+@media (min-width:900px){
+  body.largo .settimana{grid-template-columns:repeat(var(--n),minmax(0,1fr));align-items:start}
+  body.largo .giornata{grid-column:auto;display:flex;flex-direction:column}
+}
+.lez{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:3px;background:var(--scheda);border-radius:14px;padding:0 10px 10px;border:2px solid var(--c,var(--azzurro));overflow:hidden;font-size:13px;line-height:1.3;color:var(--crema)}
+.lez:focus-visible{outline:3px solid var(--giallo);outline-offset:2px}
+.lez .ora{margin:0 -10px 4px;padding:5px 10px;background:var(--c,var(--azzurro));color:var(--scuro);font-family:"Lilita One",sans-serif;font-size:16px}
+.lez b{font-size:13.5px}
+.lez .chi{color:var(--tenue);font-size:12px}
+.lez .conti,.lez .guai{display:flex;flex-wrap:wrap;gap:4px}
+.lez .conti span,.lez .guai span{border-radius:999px;padding:1px 8px;background:rgba(255,255,255,.12);font-weight:700;font-size:12px}
+.lez .conti .pieno{background:var(--giallo);color:var(--scuro)}
+.lez .guai span{background:#F2A7A7;color:var(--scuro)}
+.lez .ok,.lez .muted,.lez .allerta{font-size:12px}
+.lez.annullata{opacity:.55}
+.liv-easy_beach{--c:#B8E3C9}.liv-first{--c:#9FD8F5}.liv-skill{--c:#88B9F1}.liv-game{--c:#F9DB8F}.liv-competition{--c:#F7A97B}.liv-competition_plus{--c:#E88CB0}
+details.persona summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:8px;align-items:center}
+details.persona summary::-webkit-details-marker{display:none}
+details.persona summary .chi{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+details.persona[open] summary{margin-bottom:6px}
+ul.dati{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+ul.dati .contatti{list-style:none;margin-left:-18px;display:flex;flex-wrap:wrap;gap:12px}
+.link.indietro{align-self:flex-start}
+button.riga.cliccabile{width:100%;text-align:left;background:none;border:0;border-top:1px dashed rgba(251,247,236,.28);color:inherit;font:inherit;cursor:pointer;border-radius:0}
+button.riga.nuova.cliccabile{border-left:4px solid var(--giallo);padding-left:10px}
+button.riga.cliccabile:hover,button.riga.cliccabile:focus-visible{background:rgba(251,247,236,.06)}
+/* Cerco socio e risultati FIPAV/AIBVC */
+.socio-testa{display:flex;align-items:center;gap:12px;margin:6px 0}
+.socio-foto{width:64px;height:64px;border-radius:50%;object-fit:cover;flex:none;border:2px solid var(--sabbia)}
+.socio-foto.vuota{display:flex;align-items:center;justify-content:center;background:var(--scuro);color:var(--sabbia);font-weight:800;font-size:24px}
+.socio-galleria{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.socio-galleria img{width:84px;height:84px;object-fit:cover;border-radius:10px;display:block}
+.mini-foto{position:relative;display:inline-block}
+.mini-foto .togli{position:absolute;top:-6px;right:-6px;width:24px;height:24px;border-radius:50%;border:0;background:var(--scuro);color:var(--giallo);font-weight:800;cursor:pointer}
+.socio-modulo{margin-top:10px;border-top:1px dashed var(--tenue);padding-top:10px}
+.socio-modulo input[type=file]{margin:4px 0 10px}
+.etichetta{font-weight:800;margin:12px 0 4px}
+details.storico,details.fase{margin:8px 0}
+details.storico>summary,details.fase>summary{cursor:pointer;padding:4px 0}
+ol.classifica{list-style:none;padding:0;margin:6px 0}
+ol.classifica li{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+ol.classifica li.podio b{color:var(--giallo)}
+.partita{padding:4px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
+.partita .vince{font-weight:800;color:var(--giallo)}
+.partita .set{font-variant-numeric:tabular-nums}
+.risultati-torneo{margin:8px 0;padding:8px 10px;background:rgba(0,0,0,.15);border-radius:12px}
+.numeri .numero-tasto{flex:1;background:var(--scuro);border-radius:18px;padding:12px 6px;text-align:center;border:2px solid transparent;color:inherit;cursor:pointer;font:inherit}
+.numeri .numero-tasto.scelto{border-color:var(--giallo)}
+.numeri .numero-tasto b{font-size:19px}
+.numeri:has(.numero-tasto){flex-wrap:wrap}
+.numeri .numero-tasto{min-width:calc(50% - 4px)}
+
+/* giocatori della scuola nei tornei */
+.nostro{color:var(--azzurro);font-weight:800}
+li.nostro,li.nostro b{color:var(--azzurro)}
+.link{min-height:36px}
+.diretta{border:2px solid #ff4d4d}
+.video{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;margin:8px 0}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+/* spazio tra i tasti */
+.btn,a.btn{margin-block:5px}
+.azione>.btn,.azione>a.btn,.azione>span>.btn,.seg button,.numeri .numero-tasto{margin-block:0}
+.azione{gap:12px}
+.azione>span:empty{display:none}
+.btn+.btn,.btn+.link,.link+.btn{margin-top:10px}
+.row>.btn+.btn{margin-top:5px;margin-left:8px}
+.seg{margin-block:6px}
+.seg+select,select+.seg{margin-top:8px}
+.spunta-nome{display:flex;align-items:center;gap:10px;cursor:pointer}
+.spunta-riga{width:22px;height:22px;min-height:0;accent-color:var(--giallo);flex:none}
+.riga.scelta-riga{outline:2px solid var(--giallo);border-radius:14px}
+.barra-scelta:not(:empty){position:sticky;bottom:10px;z-index:5;background:var(--scuro);border:2px solid var(--giallo);border-radius:18px;padding:10px 12px;margin:10px 0}
+label.spunta-nome{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;margin:0;font-weight:800}
+.riga.scelta-riga{outline:2px solid var(--giallo);outline-offset:6px}
+.barra-scelta .seg button{font-size:13px;padding:0 4px}
+.gia-sollecitato{color:var(--giallo)}
+
+.date-tornei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin: 10px 0; }
+.date-tornei .link { grid-column: 1 / -1; justify-self: start; }
+
+/* cose da fare, oggi, domande frequenti, tabelle */
+.compito-testa { display: flex; gap: 12px; align-items: flex-start; }
+.compito-testa > div { flex: 1; min-width: 0; }
+.spunta-tonda { flex: none; width: 30px; height: 30px; min-height: 30px; border-radius: 50%; border: 2px solid var(--giallo, #f9db8f); background: transparent; color: #343755; font-weight: 800; padding: 0; cursor: pointer; margin-top: 2px; }
+.spunta-tonda.fatta { background: var(--giallo, #f9db8f); }
+.compito.fatto b { text-decoration: line-through; opacity: .6; }
+label.spunta { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+details.faq { border-bottom: 1px dashed rgba(255,255,255,.2); padding: 10px 0; }
+details.faq summary { font-weight: 800; cursor: pointer; }
+details.faq p { margin: 8px 0 0; }
+.tabella-scorre { overflow-x: auto; }
+table.tabella { border-collapse: collapse; width: 100%; font-size: .9rem; }
+table.tabella th, table.tabella td { padding: 6px 8px; text-align: right; border-bottom: 1px solid rgba(255,255,255,.12); white-space: nowrap; }
+table.tabella th:first-child, table.tabella td:first-child { text-align: left; }
+.in-linea { display: flex; gap: 18px; justify-content: flex-end; margin-top: 4px; }
+.in-linea .link { margin: 0; }
+textarea { font-family: inherit; }
+.gettoni { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 12px; }
+.gettone { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1.5px dashed var(--tenue); background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.gettone[aria-pressed="true"] { background: var(--giallo); color: var(--notte); border-style: solid; border-color: var(--giallo); }
+.etichetta-campo { font-weight: 700; margin: 10px 0 0; }
+.compito .targa.mini { margin-bottom: 4px; display: inline-block; }
+label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 0; font-weight: 600; } label.spunta-riga input { width: 22px; height: 22px; flex: none; }

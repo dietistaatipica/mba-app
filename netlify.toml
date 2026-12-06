@@ -1,0 +1,10 @@
+# Netlify pubblica la cartella app/ così com'è (nessuna build).
+[build]
+  publish = "app"
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
