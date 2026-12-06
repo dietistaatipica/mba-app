@@ -114,6 +114,8 @@ function apiVera() {
       return ok(await sb.from('coach').select('id,nome').eq('utente_id', sess.user.id).maybeSingle());
     },
     async lezioni(giorno, tutti) { return ok(await sb.rpc('lezioni_del_giorno', { giorno_richiesto: giorno, tutti: !!tutti })); },
+    async lezioniDaSegnare() { return ok(await sb.rpc('mie_lezioni_senza_presenze')) || []; },
+    async prossimeChiusure() { const oggi = dataISO(new Date()); return ok(await sb.from('chiusure').select('giorno,motivo').gte('giorno', oggi).lte('giorno', sposta(oggi, 14)).order('giorno')) || []; },
     async settimana(lunedi, sede) { return ok(await sb.rpc('settimana_lezioni', { lunedi, sede })); },
     async dettaglioLezione(gruppo, giorno) { return ok(await sb.rpc('dettaglio_lezione', { gruppo, giorno_lezione: giorno })); },
     async salvaPresenze(gruppo, giorno, presenti, assenti) { return ok(await sb.rpc('salva_presenze', { gruppo, giorno_lezione: giorno, presenti, assenti })); },
@@ -563,6 +565,18 @@ function apiDemo() {
           .map((p) => mio(g) ? p : { ...p, cellulare: null }) }));
       return { giorno, oggi: dataISO(new Date()), chiusura: null, in_calendario: true, gruppi };
     },
+    async prossimeChiusure() {   // demo: lunedi' e martedi' della prossima settimana
+      const lun = sposta(dataISO(new Date()), ((8 - new Date().getDay()) % 7) || 7);
+      return [{ giorno: lun, motivo: 'Chiusura' }, { giorno: sposta(lun, 1), motivo: 'Immacolata' }];
+    },
+    async lezioniDaSegnare() {   // demo: le mie lezioni dell'ultimo giorno feriale prima di oggi, se non salvate
+      if (ruolo === 'iscritto') return [];
+      let giorno = sposta(dataISO(new Date()), -1);
+      while ([0, 6].includes(new Date(giorno + 'T12:00:00').getDay())) giorno = sposta(giorno, -1);
+      const r = await this.lezioni(giorno, false);
+      return r.gruppi.filter((g) => g.coach === 'Davis' && !g.salvate_il && g.stato !== 'annullata')
+        .map((g) => ({ gruppo_id: g.gruppo_id, codice: g.codice, giorno, inizia: g.inizia, finisce: g.finisce, formula: g.formula, livello: g.livello, sede_id: g.sede_id }));
+    },
     async settimana(lunedi, sede) {
       const out = [];
       for (let k = 0; k < 7; k++) {
@@ -762,7 +776,7 @@ function apiDemo() {
         async apriCertificato() { return null; },
         async verificaCertificato(id) { demoDaVerificare = demoDaVerificare.filter((c) => c.id !== id); },
         async rifiutaCertificato(id) { demoDaVerificare = demoDaVerificare.filter((c) => c.id !== id); },
-        async scheda(id) { const p = persone.find((x) => x.id === id) || {}; return { ...p, email: `${(p.nome || 'nome').toLowerCase()}@esempio.it`, cellulare: '333 0000000', attivo: true, entrato_in_app: id === 'i0',
+        async scheda(id) { const p = persone.find((x) => x.id === id) || {}; return { ...p, fipav_matricola: '1234567', fipav_scade_il: '2027-08-31',email: `${(p.nome || 'nome').toLowerCase()}@esempio.it`, cellulare: '333 0000000', attivo: true, entrato_in_app: id === 'i0',
           gruppi: demoGruppiDi[id] || (demoGruppiDi[id] = id === 'i2' ? [] : [{ id: 'g3', codice: 'G39', giorno: 1, inizia: '18:30', formula: 'standard', livello: 'skill', sede_id: 'modena' }]),
           abbonamenti: demoAbbDi[id] || (demoAbbDi[id] = [{ id: 'a' + id, prodotto_id: 'standard-1-quadrimestre', sede_id: 'modena', dal: '2026-09-21', al: '2027-01-22', prezzo: 275, metodo: 'bonifico', sospeso: false }]),
           certificati: [{ id: 'k' + id, tipo: 'non_agonistico', scade_il: '2027-03-10', ha_file: false, verificato: false, rifiutato: false, caricato_il: '2026-09-20T10:00:00Z' }] }; },
@@ -901,7 +915,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '54 del 6 dicembre';
+const VERSIONE = '55 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -1284,7 +1298,7 @@ async function vistaCasa(daIscritto = false) {
           h('p', {}, 'Non hai un quadrimestrale da rinnovare in questo momento.'),
           h('p', { class: 'muted' }, pak && pak.attivo ? 'Hai il Pak 11: i tuoi ingressi li trovi qui sopra.' : 'Se hai lo stagionale o il Pak 11, il tuo abbonamento copre già il secondo quadrimestre.'))];
     mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, `Ciao ${io.nome}`),
-      SEDI[io.sede_id] ? h('p', { class: 'sub' }, SEDI[io.sede_id]) : null), avviso(), ...allenamenti, schedaPak(pak, () => vistaCasa(daIscritto), offerta), schede, schedaRate(rate, () => vistaCasa(daIscritto)),
+      SEDI[io.sede_id] ? h('p', { class: 'sub' }, SEDI[io.sede_id]) : null), avviso(), schedaChiusure(), ...allenamenti, schedaPak(pak, () => vistaCasa(daIscritto), offerta), schede, schedaRate(rate, () => vistaCasa(daIscritto)),
       schedaTesseraAsi(tesseraAsi), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null,
       schedaDiretta(), schedaCertificato(cert, () => vistaCasa(daIscritto)), ...schedeEventi(eventi, io, () => vistaCasa(daIscritto)), schedaRisultati(), schedaCalendario(false), schedaCercaSocio(), schedaBacheca(false), schedaSocial(), schedaNotifiche(), linkFaq(),
       evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
@@ -1807,7 +1821,9 @@ async function adminScheda(box, id, indietro) {
   const dati = h('section', { class: 'card' }, h('p', { class: 'hand' }, nuova ? 'NUOVA PERSONA' : 'DATI'),
     campo('Nome', c.nome), campo('Cognome', c.cognome), campo('Email (quella con cui entra nell\'app)', c.email), campo('Cellulare', c.cellulare), campo('Sede', c.sede), campo('Livello', c.livello),
     !nuova && p.entrato_in_app ? h('p', { class: 'muted' }, 'È già entrata nell\'app. Se cambi l\'email, dovrà rientrare con quella nuova.') : null, salva,
-    nuova ? null : h('p', { class: 'muted' }, [`Taglia: ${p.taglia || 'non indicata'}`, `Club Series: ${p.club_series === true ? 'sì' : p.club_series === false ? 'no' : 'non indicato'}`, p.tessera_scade_il ? `Tessera fino al ${data(p.tessera_scade_il)}` : 'Senza tessera'].join(' · ')));
+    nuova ? null : h('p', { class: 'muted' }, [`Taglia: ${p.taglia || 'non indicata'}`, `Club Series: ${p.club_series === true ? 'sì' : p.club_series === false ? 'no' : 'non indicato'}`, p.tessera_scade_il ? `Tessera fino al ${data(p.tessera_scade_il)}` : 'Senza tessera'].join(' · ')),
+    nuova ? null : h('p', {}, p.fipav_matricola ? h('b', {}, `Matricola FIPAV ${p.fipav_matricola}`) : h('span', { class: 'muted' }, 'Nessuna matricola FIPAV'),
+      p.fipav_matricola && p.fipav_scade_il ? h('span', { class: 'muted' }, ` · tesseramento FIPAV fino al ${data(p.fipav_scade_il)}`) : null));
   const torna = h('button', { class: 'link', type: 'button', onclick: indietro }, '‹ Torna all\'elenco');
   if (nuova) { box.replaceChildren(torna, dati); return; }
 
@@ -2060,11 +2076,46 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     g.iscritti.length ? h('div', { class: 'lista' }, ...righe) : h('p', { class: 'muted' }, 'Nessun iscritto in questo gruppo.'), salva, azioniLezione(g, giorno, dopo));
 }
 
+// Scuola chiusa nei prossimi 14 giorni: un riquadro ben visibile in cima, per iscritti, allenatori e responsabile.
+function schedaChiusure() {
+  const box = h('div', {});
+  api.prossimeChiusure().then((lista) => {
+    if (!lista || !lista.length) return;
+    const periodi = [];
+    for (const x of lista) { const u = periodi[periodi.length - 1]; if (u && sposta(u.al, 1) === x.giorno) { u.al = x.giorno; u.motivi.add(x.motivo); } else periodi.push({ dal: x.giorno, al: x.giorno, motivi: new Set([x.motivo]) }); }
+    const oggi = dataISO(new Date());
+    const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+    const quando = (p) => p.dal === p.al ? maiuscola(giornoLungo(p.dal)) : sposta(p.dal, 1) === p.al ? `${maiuscola(giornoLungo(p.dal))} e ${giornoLungo(p.al)}` : `Da ${giornoLungo(p.dal)} a ${giornoLungo(p.al)}`;
+    const perche = (p) => [...p.motivi].filter((m) => m && m !== 'Chiusura').join(', ');
+    box.replaceChildren(h('section', { class: 'card chiusa', role: 'status' },
+      h('p', { class: 'hand' }, lista.some((x) => x.giorno === oggi) ? '🏖️ OGGI LA SCUOLA È CHIUSA' : '🏖️ SCUOLA CHIUSA'),
+      ...periodi.map((p) => h('p', { class: 'grande' }, quando(p), perche(p) ? h('span', { class: 'motivo' }, ` · ${perche(p)}`) : null)),
+      h('p', {}, periodi.length === 1 && periodi[0].dal === periodi[0].al ? 'Quel giorno non ci sono allenamenti.' : 'In quei giorni non ci sono allenamenti.')));
+  }).catch((e) => console.error(e));
+  return box;
+}
+
+// Presenze mancanti: un riquadro rosso in cima, con un pulsante per ogni lezione da segnare.
+let lezioniGiornoDaAprire = null;
+async function schedaPresenzeMancanti(box, apri) {
+  let lista = [];
+  try { lista = await api.lezioniDaSegnare(); } catch (e) { console.error(e); }
+  if (!lista.length) { box.replaceChildren(); return; }
+  const n = lista.length;
+  box.replaceChildren(h('section', { class: 'card urgente', role: 'alert' },
+    h('p', { class: 'hand' }, n === 1 ? '⚠️ MANCANO LE PRESENZE' : `⚠️ MANCANO LE PRESENZE DI ${n} LEZIONI`),
+    h('p', {}, 'Segnale adesso: servono per i recuperi, i Pak 11 e i compensi. Tocca la lezione.'),
+    h('div', { class: 'lista' }, ...lista.map((x) => h('button', { class: 'btn', type: 'button', onclick: () => apri(x.giorno) },
+      `${giornoLungo(x.giorno)} · ${x.inizia} · ${nomeGruppo(x)}${x.sede_id === 'mantova' ? ' (Mantova)' : ''}`)))));
+}
+
 async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false, dopoAzione = null } = {}) {
   lezioniDaResponsabile = responsabile;
-  let giorno = dataISO(new Date()), tutti = responsabile && !ancheAllenatore;
+  let giorno = lezioniGiornoDaAprire || dataISO(new Date()), tutti = responsabile && !ancheAllenatore;
+  lezioniGiornoDaAprire = null;
   const corpo = h('div', { class: 'pagina' });
   const titolo = h('b', { class: 'giorno' });
+  const torna = h('button', { class: 'link', type: 'button' }, 'Torna a oggi');
   const carica = async () => {
     titolo.textContent = giornoLungo(giorno);
     corpo.replaceChildren(h('p', { class: 'muted' }, 'Carico…'));
@@ -2074,8 +2125,13 @@ async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false
       const passato = giorno <= r.oggi;
       const fatte = r.gruppi.filter((g) => g.salvate_il).length;
       const pezzi = [];
-      if (r.chiusura) pezzi.push(h('p', { class: 'allerta' }, `Scuola chiusa: ${r.chiusura}.`));
-      else if (!r.in_calendario) pezzi.push(h('p', { class: 'muted' }, 'Giorno fuori dal calendario dei corsi.'));
+      torna.hidden = giorno === dataISO(new Date());
+      if (r.chiusura) {   // giorno di chiusura: un solo riquadro grande, niente lezioni
+        corpo.replaceChildren(h('section', { class: 'card chiusa', role: 'status' }, h('p', { class: 'hand' }, '🏖️ SCUOLA CHIUSA'),
+          h('p', { class: 'grande' }, r.chiusura && r.chiusura !== 'Chiusura' ? r.chiusura : 'Oggi niente allenamenti'), h('p', {}, 'Nessuna lezione e niente presenze da segnare.')));
+        return;
+      }
+      if (!r.in_calendario) pezzi.push(h('p', { class: 'muted' }, 'Giorno fuori dal calendario dei corsi.'));
       if (!r.gruppi.length) pezzi.push(h('p', { class: 'muted' }, tutti || responsabile ? 'Nessuna lezione in questo giorno.' : 'Non hai lezioni in questo giorno.'));
       else if (passato && !r.chiusura) pezzi.push(h('p', { class: fatte === r.gruppi.filter((g) => g.mio).length ? 'ok' : 'muted' }, `Presenze salvate in ${fatte} ${fatte === 1 ? 'lezione' : 'lezioni'} su ${r.gruppi.filter((g) => g.mio).length}.`));
       if (!passato && r.gruppi.length) pezzi.push(h('p', { class: 'muted' }, 'Lezioni future: le presenze si segnano dal giorno della lezione.'));
@@ -2084,10 +2140,12 @@ async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false
     } catch (e) { errore(e); corpo.replaceChildren(h('p', { class: 'muted' }, 'Lezioni non caricate. Riprova tra poco.')); }
   };
   const vai = (n) => () => { giorno = n === 0 ? dataISO(new Date()) : sposta(giorno, n); carica(); };
+  torna.hidden = giorno === dataISO(new Date());
+  torna.addEventListener('click', vai(0));
   box.replaceChildren(...[
     h('div', { class: 'giorni' }, h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Giorno prima', onclick: vai(-1) }, '‹'), titolo,
       h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Giorno dopo', onclick: vai(1) }, '›')),
-    h('button', { class: 'link', type: 'button', onclick: vai(0) }, 'Torna a oggi'),
+    torna,
     responsabile && !ancheAllenatore ? null : scelta({ miei: 'I miei gruppi', tutti: 'Tutti i gruppi' }, 'miei', (k) => { tutti = k === 'tutti'; carica(); }, 'Quali gruppi vedere'),
     corpo].filter(Boolean));
   await carica();
@@ -2138,15 +2196,19 @@ async function schedaMieiCompensi(box) {
 }
 
 async function vistaCoach(nome, haScheda, daResponsabile = false) {
-  const box = h('div', { class: 'pagina' }), sost = h('div', { class: 'pagina' }), comp = h('div', { class: 'pagina' });
+  const box = h('div', { class: 'pagina' }), sost = h('div', { class: 'pagina' }), comp = h('div', { class: 'pagina' }), manca = h('div', { class: 'pagina' });
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, nome ? `Ciao ${nome}` : 'Area allenatori'), h('p', { class: 'sub' }, 'Le tue lezioni e le presenze')),
     avviso(), daResponsabile ? h('button', { class: 'link indietro', type: 'button', onclick: () => vistaAdmin('oggi', haScheda).catch(errore) }, '‹ Torna all’area responsabile') : null,
-    daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, sost, box, comp, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche(),
+    daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, manca, schedaChiusure(), sost, box, comp, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche(),
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null,
     h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+  const mio = !daResponsabile || nome;
+  const dopoLezione = async () => { await schedaSostituzioni(sost); if (mio) await schedaPresenzeMancanti(manca, apri); };
+  const apri = (giorno) => { lezioniGiornoDaAprire = giorno; vistaLezioni(box, { dopoAzione: dopoLezione }).then(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' })).catch(errore); };
+  if (mio) await schedaPresenzeMancanti(manca, apri);
   await schedaSostituzioni(sost);
-  if (!daResponsabile || nome) { const cf = h('div', {}), as = h('div', {}); sost.before(cf); sost.after(as); await Promise.all([schedaCompiti(cf, { inCima: true }), schedaAssenze(as)]); }
-  await vistaLezioni(box, { dopoAzione: () => schedaSostituzioni(sost) });
+  if (mio) { const cf = h('div', {}), as = h('div', {}); sost.before(cf); sost.after(as); await Promise.all([schedaCompiti(cf, { inCima: true }), schedaAssenze(as)]); }
+  await vistaLezioni(box, { dopoAzione: dopoLezione });
   if (!daResponsabile || nome) await schedaMieiCompensi(comp);
 }
 
@@ -2169,7 +2231,7 @@ async function vistaSettimana(box) {
   box.replaceChildren(
     h('div', { class: 'giorni' }, h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Settimana prima', onclick: vai(-1) }, '‹'), titolo,
       h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Settimana dopo', onclick: vai(1) }, '›')),
-    h('button', { class: 'link', type: 'button', onclick: vai(0) }, 'Torna a questa settimana'),
+    ...(settimanaLunedi === lunediDi(dataISO(new Date())) ? [] : [h('button', { class: 'link', type: 'button', onclick: vai(0) }, 'Torna a questa settimana')]),
     scelta({ modena: 'Modena', mantova: 'Mantova' }, settimanaSede, (k) => { settimanaSede = k; vistaSettimana(box).catch(errore); }, 'Quale sede'),
     corpo);
   const lezioni = await api.settimana(settimanaLunedi, settimanaSede);
@@ -2199,7 +2261,10 @@ async function vistaSettimana(box) {
     h('div', { class: 'numeri' }, h('div', {}, h('b', {}, tot.length), h('span', {}, 'lezioni')), h('div', {}, h('b', {}, `${iscritti}/${posti}`), h('span', {}, 'iscritti fissi su posti'))),
     h('p', { class: 'muted' }, 'Tocca una lezione per vedere tutto: chi c’è, quando ha prenotato o avvisato, abbonamento, rate, certificato e presenze. € = persone con rate scadute, cert. = certificati scaduti o mancanti.'),
     h('div', { class: 'settimana', style: `--n:${giorni.length}` }, ...giorni.map((d) => h('div', { class: `giornata${d === oggi ? ' oggi' : ''}` },
-      h('p', { class: 'hand' }, giornoCorto(d).toUpperCase()), ...lezioni.filter((x) => x.giorno === d).sort((a, b) => a.inizia.localeCompare(b.inizia)).map(card)))));
+      h('p', { class: 'hand' }, giornoCorto(d).toUpperCase()),
+      ...(lezioni.filter((x) => x.giorno === d).every((x) => x.chiusa)
+        ? [h('div', { class: 'giorno-chiuso' }, h('b', {}, '🏖️ SCUOLA CHIUSA'), h('span', {}, 'Niente allenamenti'))]   // giorno di chiusura: un solo blocco
+        : lezioni.filter((x) => x.giorno === d).sort((a, b) => a.inizia.localeCompare(b.inizia)).map(card))))));
 }
 
 async function schedaCompleta(box, gruppo, giorno, indietro) {
@@ -2239,6 +2304,32 @@ async function schedaCompleta(box, gruppo, giorno, indietro) {
     const link = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' })), download: `${nomeGruppo(x)} ${giorno}.csv` });
     document.body.append(link); link.click(); link.remove();
   } }, 'Scarica l’elenco');
+  // annullare (o ripristinare) la lezione direttamente dal palinsesto
+  const zonaAnnulla = h('div', { class: 'azione' });
+  const ricarica = () => schedaCompleta(box, gruppo, giorno, indietro);
+  const annulla = () => {
+    if (x.stato === 'annullata') {
+      const b = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Ripristina la lezione');
+      b.addEventListener('click', async () => { b.disabled = true; try { await api.ripristinaLezione(gruppo, giorno); toast(`${nomeGruppo(x)}: lezione ripristinata.`); await ricarica(); } catch (e) { errore(e); b.disabled = false; } });
+      zonaAnnulla.replaceChildren(b); return;
+    }
+    if (x.salvate_il) { zonaAnnulla.replaceChildren(); return; }
+    const apri = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Annulla la lezione');
+    apri.addEventListener('click', () => {
+      const motivo = h('input', { type: 'text', maxlength: 80, placeholder: 'Es. pioggia, campo non disponibile' });
+      const si = h('button', { class: 'btn', type: 'button' }, 'Conferma annullamento');
+      si.addEventListener('click', async () => {
+        if (!motivo.value.trim()) { toast('Scrivi il motivo.'); return; }
+        si.disabled = true;
+        try { await api.annullaLezione(gruppo, giorno, motivo.value.trim()); toast(`${nomeGruppo(x)}: lezione annullata. Tutti hanno un recupero.`); await ricarica(); } catch (e) { errore(e); si.disabled = false; }
+      });
+      zonaAnnulla.replaceChildren(h('p', { class: 'muted' }, 'Tutti gli iscritti del gruppo ricevono un recupero. La lezione non entra nei compensi.'), campo('Motivo', motivo), si,
+        h('button', { class: 'link', type: 'button', onclick: annulla }, 'Indietro'));
+      motivo.focus();
+    });
+    zonaAnnulla.replaceChildren(apri);
+  };
+  annulla();
   box.replaceChildren(
     h('button', { class: 'link indietro', type: 'button', onclick: () => indietro().catch(errore) }, '‹ Indietro'),
     h('section', { class: 'card' },
@@ -2246,6 +2337,7 @@ async function schedaCompleta(box, gruppo, giorno, indietro) {
       h('p', { class: 'muted' }, [giornoLungo(giorno), `${FORMULE[x.formula] || x.formula} ${LIVELLI[x.livello] || x.livello}`, SEDI[x.sede_id], x.sostituto ? `con ${x.sostituto} (sostituisce ${x.coach || ''})` : x.coach ? `con ${x.coach}` : 'senza allenatore'].join(' · ')),
       x.stato === 'annullata' ? h('p', { class: 'allerta' }, `Annullata${x.motivo ? `: ${x.motivo}` : ''}.`) : null,
       x.salvate_il ? h('p', { class: 'ok' }, `Presenze salvate il ${dataOra(x.salvate_il)}`) : null,
+      zonaAnnulla,
       h('div', { class: 'numeri' },
         h('div', {}, h('b', {}, `${vengono}/${x.posti}`), h('span', {}, 'vengono')),
         h('div', {}, h('b', {}, ps.filter((p) => p.presenza === 'annullato_da_iscritto').length), h('span', {}, 'hanno avvisato')),
@@ -3891,11 +3983,11 @@ async function schedaCompiti(zona, { responsabile = false, inCima = false } = {}
 
 async function adminOggi(box) {
   const [d, mia] = await Promise.all([api.oggi(), api.miaSquadra().catch(() => ({}))]);
-  const compiti = h('div', {}), assenze = h('div', {});
+  const compiti = h('div', {}), assenze = h('div', {}), manca = h('div', {});
   const voci = d.voci || [];
   const riep = h('button', { class: 'link', type: 'button' }, mia.riepilogo ? 'Non mandarmi più il riepilogo delle 7:30' : 'Mandami ogni mattina alle 7:30 questo riepilogo via email');
   riep.addEventListener('click', async () => { riep.disabled = true; try { await api.impostaRiepilogo(!mia.riepilogo); toast(mia.riepilogo ? 'Riepilogo spento.' : 'Riepilogo acceso: arriva ogni mattina alle 7:30.'); await adminOggi(box); } catch (e) { errore(e); riep.disabled = false; } });
-  box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
+  box.replaceChildren(manca, schedaChiusure(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
     h('p', { class: 'muted' }, giornoLungo(d.oggi)),
     voci.length ? h('div', { class: 'lista' }, ...voci.map((v) => {
       const dentro = [h('b', {}, `${v.urgente ? '❗ ' : ''}${v.titolo}`), v.testo ? h('p', { class: 'muted' }, v.testo) : null,
@@ -3903,7 +3995,8 @@ async function adminOggi(box) {
       return v.sezione && v.sezione !== 'oggi' && SCHEDE_ADMIN[v.sezione] ? h('button', { type: 'button', class: v.urgente ? 'riga nuova cliccabile' : 'riga cliccabile', onclick: () => vaiASezione(v.sezione) }, ...dentro) : h('div', { class: v.urgente ? 'riga nuova' : 'riga' }, ...dentro);
     })) : h('p', {}, 'Niente che aspetti te. Il resto lo sta facendo l\'app. 🏐'),
     riep), compiti, assenze);
-  await Promise.all([schedaCompiti(compiti, { responsabile: true }), schedaAssenze(assenze, { responsabile: true })]);
+  await Promise.all([schedaCompiti(compiti, { responsabile: true }), schedaAssenze(assenze, { responsabile: true }),
+    schedaPresenzeMancanti(manca, (giorno) => { lezioniGiornoDaAprire = giorno; adminVista = 'giorno'; vaiASezione('lezioni'); })]);
 }
 
 async function schedaAssenze(zona, { responsabile = false } = {}) {

@@ -209,3 +209,15 @@ textarea { font-family: inherit; }
 .etichetta-campo { font-weight: 700; margin: 10px 0 0; }
 .compito .targa.mini { margin-bottom: 4px; display: inline-block; }
 label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 0; font-weight: 600; } label.spunta-riga input { width: 22px; height: 22px; flex: none; }
+/* Presenze mancanti: il riquadro che non si puo' non vedere */
+.card.urgente{background:#B3261E;color:#fff;box-shadow:0 0 0 3px var(--giallo),0 0 28px rgba(179,38,30,.6);animation:entra .3s ease,richiamo 1.6s ease-in-out 3}
+.card.urgente .hand{font-size:26px;color:var(--giallo)}
+.card.urgente .btn{text-align:left;white-space:normal}
+@keyframes richiamo{50%{transform:scale(1.02)}}
+@media (prefers-reduced-motion:reduce){.card.urgente{animation:none}}
+/* Scuola chiusa: riquadro sabbia ben visibile, e un solo blocco nel palinsesto */
+.card.chiusa{background:var(--sabbia);color:var(--scuro);box-shadow:0 0 0 3px var(--giallo),0 0 26px rgba(249,219,143,.45)}
+.card.chiusa .hand{font-size:26px;color:var(--notte)}
+.card.chiusa .grande{font-size:22px;font-weight:800;line-height:1.2}
+.card.chiusa .motivo{font-weight:600}
+.giorno-chiuso{background:var(--sabbia);color:var(--scuro);border-radius:16px;padding:16px 10px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;text-align:center;min-height:140px;font-size:14px}

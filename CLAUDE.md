@@ -9,7 +9,7 @@ Chi ti scrive di solito è **Davis Krumins**, responsabile della scuola e allena
 
 ```
 app/                  l'app (pagina unica, niente build): index.html, app.js, styles.css, sw.js, config.js
-supabase/sql/         modifiche al database, numerate in ordine (1_schema.sql … 62_trello.sql)
+supabase/sql/         modifiche al database, numerate in ordine (1_schema.sql … 68_scheda_matricola_fipav.sql)
 supabase/functions/   funzioni Supabase (Deno): email, pagamenti Stripe, calendari FIPAV/AIBVC, risultati, push, ASI…
 netlify.toml          Netlify pubblica la cartella app/
 ```
@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 63). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 69). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -41,7 +41,7 @@ netlify.toml          Netlify pubblica la cartella app/
 
 - **Corsi:** gruppi per livello (Easy Beach, First, Skill, Game, Competition, Competition+), con posti, allenatore e orario fissi. Formule Standard, Under, My6, Super8; 1 o 2 volte a settimana; quadrimestre o stagione; Pak 11 (11 ingressi, senza gruppo fisso).
 - **Calendario 2026/27:** 1° quadrimestre fino al 22 gennaio 2027, 2° dal 25 gennaio al 17 maggio 2027. Under = nati dal 1/1/2009. Tessera associativa 35 €.
-- **Recuperi:** chi avvisa con "Non ci sono" prima che la lezione inizi ha un recupero. Si prenota fino al minuto prima, nello stesso livello o in uno inferiore, anche nell'altra sede. Non è garantito (dipende dai posti) e scade a fine quadrimestre. My6 recupera solo in My6; Standard può andare in Super8 senza superare le 8 persone. Lezione annullata dalla scuola = recupero per tutti.
+- **Recuperi:** chi avvisa con "Non ci sono" prima che la lezione inizi ha un recupero. Si prenota fino al minuto prima, nello stesso livello o in uno inferiore, anche nell'altra sede. Non è garantito (dipende dai posti). Vale finché la persona ha un abbonamento attivo nella stagione in corso: chi ha lo stagionale recupera fino all'ultima settimana dei corsi (maggio), chi rinnova il quadrimestre usa nel secondo i recuperi del primo (SQL 64, `recuperi_da_usare`). My6 recupera solo in My6; Standard può andare in Super8 senza superare le 8 persone. Lezione annullata dalla scuola = recupero per tutti.
 - **Prova gratuita** per chi non è iscritto; la valutazione (livello e gruppo) la fa il responsabile, poi parte la proposta. L'abbonamento si compra dall'app solo dopo la proposta.
 - **Pagamenti:** carta o addebito SEPA in app, oppure "segna pagato in sede". Rate possibili sopra i 200 €. Chi inizia a quadrimestre in corso paga in proporzione (arrotondato all'euro).
 - **Allenatori:** Davis, Biga, Bedo, Stefania, Simone, Guado, Claudio, Max (più Babolin). Segnano le presenze la sera stessa; possono chiedere un sostituto o segnare "Sarò assente". Compenso a lezione diverso per ognuno; lezione annullata non pagata.
@@ -54,6 +54,8 @@ netlify.toml          Netlify pubblica la cartella app/
 - `compiti` (SQL 61, 62): cose da fare con scadenza, persona principale (`assegnato_a`) e `coinvolti`, argomento (`etichetta`), ripetizione, compiti privati. Le schede Trello sono state importate con chiave `trello:…`.
 - `oggi_tocca_a_te()` raccoglie tutto quello che aspetta il responsabile; `giro_del_mattino()` parte alle 6:30 UTC (pg_cron `mba-mattino`) e manda le email.
 - `collaboratori` = la squadra (allenatori + altri), gestita dalla sezione "Squadra".
+- Presenze mancanti (SQL 66): `lezioni_senza_presenze()` trova le lezioni passate (ultimi 7 giorni, dal 7/12/2026) senza presenze salvate; `manda_promemoria_presenze()` (pg_cron `mba-presenze`, 7:00 UTC) manda l'email all'allenatore; nell'app un riquadro rosso in cima all'area allenatore (e in "Oggi" del responsabile) le elenca.
+- Storico 21 set – 6 dic 2026 portato da APPpalestre (SQL 64 + 65 fuori repo): le disdette con `recupero_chiuso` non danno recuperi.
 
 ## Prima di consegnare una modifica
 
