@@ -287,7 +287,7 @@ function apiVera() {
       async assegnaCoach(gruppo, coach) { ok(await sb.from('gruppi').update({ coach_id: coach }).eq('id', gruppo)); },
       async emailCoach(allenatore, email) { ok(await sb.rpc('imposta_email_coach', { allenatore, nuova_email: email })); },
       async nuovoCoach(nome) { ok(await sb.from('coach').insert({ nome })); },
-      async membri(gruppo) { return ok(await sb.from('gruppi_iscritti').select('iscritti(nome,cognome,livello)').eq('gruppo_id', gruppo)).map((x) => x.iscritti).filter(Boolean); },
+      async membri(gruppo) { return ok(await sb.from('gruppi_iscritti').select('iscritto_id, iscritti(nome,cognome,livello)').eq('gruppo_id', gruppo)).filter((x) => x.iscritti).map((x) => ({ ...x.iscritti, id: x.iscritto_id })); },
       async eventi() {
         const [e, r] = await Promise.all([sb.from('eventi').select('*').order('inizia', { ascending: false }).limit(40), sb.from('iscrizioni_evento').select('evento_id,pagata,ritirata,in_lista_attesa')]);
         const righe = ok(r);
@@ -941,7 +941,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '59 del 6 dicembre';
+const VERSIONE = '60 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2505,7 +2505,13 @@ async function adminGruppi(box, esito) {
       const vedi = h('button', { class: 'link', type: 'button', onclick: async () => {
         vedi.disabled = true;
         try { const m = await api.admin.membri(g.id);
-          vedi.replaceWith(...(m.length ? m.sort((a, b) => a.cognome.localeCompare(b.cognome)).map((p) => h('div', { class: 'chi' }, h('span', {}, `${p.cognome} ${p.nome}`), targaLivello(p.livello))) : [h('p', { class: 'muted' }, 'Nessun iscritto.')])); }
+          vedi.replaceWith(...(m.length ? m.sort((a, b) => a.cognome.localeCompare(b.cognome)).map((p) => {
+            const riga = h('div', { class: 'row' }, h('span', { class: 'chi' }, h('span', {}, `${p.cognome} ${p.nome}`), targaLivello(p.livello)));
+            if (p.id) { const t = h('button', { class: 'link', type: 'button' }, 'Togli');
+              t.addEventListener('click', async () => { if (!confirm(`Togliere ${p.nome} ${p.cognome} dal gruppo di ${GIORNI[g.giorno]} ${String(g.inizia).slice(0, 5)}?`)) return; t.disabled = true;
+                try { await api.admin.togliDaGruppo(p.id, g.id); riga.remove(); toast(`${p.nome} ${p.cognome} tolto dal gruppo. Per metterlo in un altro: Iscritti › la sua scheda › Gruppi.`); } catch (e) { errore(e); t.disabled = false; } });
+              riga.append(t); }
+            return riga; }) : [h('p', { class: 'muted' }, 'Nessun iscritto.')])); }
         catch (e) { errore(e); vedi.disabled = false; }
       } }, 'Vedi iscritti');
       return [vedi, h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(...modulo(g, () => zona.replaceChildren(...base()))) }, 'Modifica il gruppo')];
@@ -4152,17 +4158,17 @@ async function schedaCompiti(zona, { responsabile = false, inCima = false } = {}
 async function adminOggi(box) {
   const [d, mia] = await Promise.all([api.oggi(), api.miaSquadra().catch(() => ({}))]);
   const compiti = h('div', {}), assenze = h('div', {}), manca = h('div', {});
-  const voci = d.voci || [];
+  const voci = (d.voci || []).filter((v) => v.tipo !== 'compiti_miei' && v.tipo !== 'compiti_squadra');
   const riep = h('button', { class: 'link', type: 'button' }, mia.riepilogo ? 'Non mandarmi più il riepilogo delle 7:30' : 'Mandami ogni mattina alle 7:30 questo riepilogo via email');
   riep.addEventListener('click', async () => { riep.disabled = true; try { await api.impostaRiepilogo(!mia.riepilogo); toast(mia.riepilogo ? 'Riepilogo spento.' : 'Riepilogo acceso: arriva ogni mattina alle 7:30.'); await adminOggi(box); } catch (e) { errore(e); riep.disabled = false; } });
-  box.replaceChildren(manca, schedaChiusure(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
+  box.replaceChildren(manca, schedaChiusure(), compiti, h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
     h('p', { class: 'muted' }, giornoLungo(d.oggi)),
     voci.length ? h('div', { class: 'lista' }, ...voci.map((v) => {
       const dentro = [h('b', {}, `${v.urgente ? '❗ ' : ''}${v.titolo}`), v.testo ? h('p', { class: 'muted' }, v.testo) : null,
         v.sezione && v.sezione !== 'oggi' && SCHEDE_ADMIN[v.sezione] ? h('span', { class: 'link' }, `Apri ${SCHEDE_ADMIN[v.sezione][0]} ›`) : null];
       return v.sezione && v.sezione !== 'oggi' && SCHEDE_ADMIN[v.sezione] ? h('button', { type: 'button', class: v.urgente ? 'riga nuova cliccabile' : 'riga cliccabile', onclick: () => vaiASezione(v.sezione) }, ...dentro) : h('div', { class: v.urgente ? 'riga nuova' : 'riga' }, ...dentro);
     })) : h('p', {}, 'Niente che aspetti te. Il resto lo sta facendo l\'app. 🏐'),
-    riep), compiti, assenze);
+    riep), assenze);
   await Promise.all([schedaCompiti(compiti, { responsabile: true }), schedaAssenze(assenze, { responsabile: true }),
     schedaPresenzeMancanti(manca, (giorno) => { lezioniGiornoDaAprire = giorno; adminVista = 'giorno'; vaiASezione('lezioni'); })]);
 }
