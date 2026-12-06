@@ -1,4 +1,4 @@
--- App MBA - Presenze portate da APPpalestre (21 settembre - 30 novembre 2026). Si puo' rieseguire.
+-- App MBA - Presenze portate da APPpalestre (21 settembre - 6 dicembre 2026). Si puo' rieseguire.
 -- Le disdette portate da APPpalestre restano nello storico, ma danno un recupero solo se APPpalestre lo dava ancora:
 -- le altre sono segnate "recupero_chiuso" (recupero gia' usato o non dovuto).
 -- I dati veri (nomi e presenze) sono nel file 65_presenze_appalestre_dati, tenuto fuori dal repository.

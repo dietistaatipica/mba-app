@@ -215,3 +215,9 @@ label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 
 .card.urgente .btn{text-align:left;white-space:normal}
 @keyframes richiamo{50%{transform:scale(1.02)}}
 @media (prefers-reduced-motion:reduce){.card.urgente{animation:none}}
+/* Scuola chiusa: riquadro sabbia ben visibile, e un solo blocco nel palinsesto */
+.card.chiusa{background:var(--sabbia);color:var(--scuro);box-shadow:0 0 0 3px var(--giallo),0 0 26px rgba(249,219,143,.45)}
+.card.chiusa .hand{font-size:26px;color:var(--notte)}
+.card.chiusa .grande{font-size:22px;font-weight:800;line-height:1.2}
+.card.chiusa .motivo{font-weight:600}
+.giorno-chiuso{background:var(--sabbia);color:var(--scuro);border-radius:16px;padding:16px 10px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;text-align:center;min-height:140px;font-size:14px}
