@@ -1,4 +1,4 @@
--- 63. RICHIESTE DI ISCRIZIONE AI TORNEI FIPAV DEL CAMPIONATO PER SOCIETÀ
+-- 69. RICHIESTE DI ISCRIZIONE AI TORNEI FIPAV DEL CAMPIONATO PER SOCIETÀ
 -- L'iscritto sceglie una tappa del "Campionato Italiano per società" (Beginners, Bronze, Silver, Gold, Under, Master)
 -- dal calendario dell'app e chiede alla scuola di iscriverlo. Le richieste arrivano tutte insieme al responsabile,
 -- raggruppate per torneo. Le altre tappe (B1, B2, campionato classico, giovanili regionali) restano escluse.
