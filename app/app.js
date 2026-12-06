@@ -114,6 +114,7 @@ function apiVera() {
       return ok(await sb.from('coach').select('id,nome').eq('utente_id', sess.user.id).maybeSingle());
     },
     async lezioni(giorno, tutti) { return ok(await sb.rpc('lezioni_del_giorno', { giorno_richiesto: giorno, tutti: !!tutti })); },
+    async lezioniDaSegnare() { return ok(await sb.rpc('mie_lezioni_senza_presenze')) || []; },
     async settimana(lunedi, sede) { return ok(await sb.rpc('settimana_lezioni', { lunedi, sede })); },
     async dettaglioLezione(gruppo, giorno) { return ok(await sb.rpc('dettaglio_lezione', { gruppo, giorno_lezione: giorno })); },
     async salvaPresenze(gruppo, giorno, presenti, assenti) { return ok(await sb.rpc('salva_presenze', { gruppo, giorno_lezione: giorno, presenti, assenti })); },
@@ -563,6 +564,14 @@ function apiDemo() {
           .map((p) => mio(g) ? p : { ...p, cellulare: null }) }));
       return { giorno, oggi: dataISO(new Date()), chiusura: null, in_calendario: true, gruppi };
     },
+    async lezioniDaSegnare() {   // demo: le mie lezioni dell'ultimo giorno feriale prima di oggi, se non salvate
+      if (ruolo === 'iscritto') return [];
+      let giorno = sposta(dataISO(new Date()), -1);
+      while ([0, 6].includes(new Date(giorno + 'T12:00:00').getDay())) giorno = sposta(giorno, -1);
+      const r = await this.lezioni(giorno, false);
+      return r.gruppi.filter((g) => g.coach === 'Davis' && !g.salvate_il && g.stato !== 'annullata')
+        .map((g) => ({ gruppo_id: g.gruppo_id, codice: g.codice, giorno, inizia: g.inizia, finisce: g.finisce, formula: g.formula, livello: g.livello, sede_id: g.sede_id }));
+    },
     async settimana(lunedi, sede) {
       const out = [];
       for (let k = 0; k < 7; k++) {
@@ -901,7 +910,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '54 del 6 dicembre';
+const VERSIONE = '55 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2060,9 +2069,24 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     g.iscritti.length ? h('div', { class: 'lista' }, ...righe) : h('p', { class: 'muted' }, 'Nessun iscritto in questo gruppo.'), salva, azioniLezione(g, giorno, dopo));
 }
 
+// Presenze mancanti: un riquadro rosso in cima, con un pulsante per ogni lezione da segnare.
+let lezioniGiornoDaAprire = null;
+async function schedaPresenzeMancanti(box, apri) {
+  let lista = [];
+  try { lista = await api.lezioniDaSegnare(); } catch (e) { console.error(e); }
+  if (!lista.length) { box.replaceChildren(); return; }
+  const n = lista.length;
+  box.replaceChildren(h('section', { class: 'card urgente', role: 'alert' },
+    h('p', { class: 'hand' }, n === 1 ? '⚠️ MANCANO LE PRESENZE' : `⚠️ MANCANO LE PRESENZE DI ${n} LEZIONI`),
+    h('p', {}, 'Segnale adesso: servono per i recuperi, i Pak 11 e i compensi. Tocca la lezione.'),
+    h('div', { class: 'lista' }, ...lista.map((x) => h('button', { class: 'btn', type: 'button', onclick: () => apri(x.giorno) },
+      `${giornoLungo(x.giorno)} · ${x.inizia} · ${nomeGruppo(x)}${x.sede_id === 'mantova' ? ' (Mantova)' : ''}`)))));
+}
+
 async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false, dopoAzione = null } = {}) {
   lezioniDaResponsabile = responsabile;
-  let giorno = dataISO(new Date()), tutti = responsabile && !ancheAllenatore;
+  let giorno = lezioniGiornoDaAprire || dataISO(new Date()), tutti = responsabile && !ancheAllenatore;
+  lezioniGiornoDaAprire = null;
   const corpo = h('div', { class: 'pagina' });
   const titolo = h('b', { class: 'giorno' });
   const carica = async () => {
@@ -2138,15 +2162,19 @@ async function schedaMieiCompensi(box) {
 }
 
 async function vistaCoach(nome, haScheda, daResponsabile = false) {
-  const box = h('div', { class: 'pagina' }), sost = h('div', { class: 'pagina' }), comp = h('div', { class: 'pagina' });
+  const box = h('div', { class: 'pagina' }), sost = h('div', { class: 'pagina' }), comp = h('div', { class: 'pagina' }), manca = h('div', { class: 'pagina' });
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, nome ? `Ciao ${nome}` : 'Area allenatori'), h('p', { class: 'sub' }, 'Le tue lezioni e le presenze')),
     avviso(), daResponsabile ? h('button', { class: 'link indietro', type: 'button', onclick: () => vistaAdmin('oggi', haScheda).catch(errore) }, '‹ Torna all’area responsabile') : null,
-    daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, sost, box, comp, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche(),
+    daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, manca, sost, box, comp, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche(),
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null,
     h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+  const mio = !daResponsabile || nome;
+  const dopoLezione = async () => { await schedaSostituzioni(sost); if (mio) await schedaPresenzeMancanti(manca, apri); };
+  const apri = (giorno) => { lezioniGiornoDaAprire = giorno; vistaLezioni(box, { dopoAzione: dopoLezione }).then(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' })).catch(errore); };
+  if (mio) await schedaPresenzeMancanti(manca, apri);
   await schedaSostituzioni(sost);
-  if (!daResponsabile || nome) { const cf = h('div', {}), as = h('div', {}); sost.before(cf); sost.after(as); await Promise.all([schedaCompiti(cf, { inCima: true }), schedaAssenze(as)]); }
-  await vistaLezioni(box, { dopoAzione: () => schedaSostituzioni(sost) });
+  if (mio) { const cf = h('div', {}), as = h('div', {}); sost.before(cf); sost.after(as); await Promise.all([schedaCompiti(cf, { inCima: true }), schedaAssenze(as)]); }
+  await vistaLezioni(box, { dopoAzione: dopoLezione });
   if (!daResponsabile || nome) await schedaMieiCompensi(comp);
 }
 
@@ -3891,11 +3919,11 @@ async function schedaCompiti(zona, { responsabile = false, inCima = false } = {}
 
 async function adminOggi(box) {
   const [d, mia] = await Promise.all([api.oggi(), api.miaSquadra().catch(() => ({}))]);
-  const compiti = h('div', {}), assenze = h('div', {});
+  const compiti = h('div', {}), assenze = h('div', {}), manca = h('div', {});
   const voci = d.voci || [];
   const riep = h('button', { class: 'link', type: 'button' }, mia.riepilogo ? 'Non mandarmi più il riepilogo delle 7:30' : 'Mandami ogni mattina alle 7:30 questo riepilogo via email');
   riep.addEventListener('click', async () => { riep.disabled = true; try { await api.impostaRiepilogo(!mia.riepilogo); toast(mia.riepilogo ? 'Riepilogo spento.' : 'Riepilogo acceso: arriva ogni mattina alle 7:30.'); await adminOggi(box); } catch (e) { errore(e); riep.disabled = false; } });
-  box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
+  box.replaceChildren(manca, h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
     h('p', { class: 'muted' }, giornoLungo(d.oggi)),
     voci.length ? h('div', { class: 'lista' }, ...voci.map((v) => {
       const dentro = [h('b', {}, `${v.urgente ? '❗ ' : ''}${v.titolo}`), v.testo ? h('p', { class: 'muted' }, v.testo) : null,
@@ -3903,7 +3931,8 @@ async function adminOggi(box) {
       return v.sezione && v.sezione !== 'oggi' && SCHEDE_ADMIN[v.sezione] ? h('button', { type: 'button', class: v.urgente ? 'riga nuova cliccabile' : 'riga cliccabile', onclick: () => vaiASezione(v.sezione) }, ...dentro) : h('div', { class: v.urgente ? 'riga nuova' : 'riga' }, ...dentro);
     })) : h('p', {}, 'Niente che aspetti te. Il resto lo sta facendo l\'app. 🏐'),
     riep), compiti, assenze);
-  await Promise.all([schedaCompiti(compiti, { responsabile: true }), schedaAssenze(assenze, { responsabile: true })]);
+  await Promise.all([schedaCompiti(compiti, { responsabile: true }), schedaAssenze(assenze, { responsabile: true }),
+    schedaPresenzeMancanti(manca, (giorno) => { lezioniGiornoDaAprire = giorno; adminVista = 'giorno'; vaiASezione('lezioni'); })]);
 }
 
 async function schedaAssenze(zona, { responsabile = false } = {}) {
