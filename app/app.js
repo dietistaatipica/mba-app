@@ -941,7 +941,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '58 del 6 dicembre';
+const VERSIONE = '59 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -1323,22 +1323,37 @@ async function vistaCasa(daIscritto = false) {
       : [h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO ABBONAMENTO'),
           h('p', {}, 'Non hai un quadrimestrale da rinnovare in questo momento.'),
           h('p', { class: 'muted' }, pak && pak.attivo ? 'Hai il Pak 11: i tuoi ingressi li trovi qui sopra.' : 'Se hai lo stagionale o il Pak 11, il tuo abbonamento copre già il secondo quadrimestre.'))];
-    mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, `Ciao ${io.nome}`),
-      SEDI[io.sede_id] ? h('p', { class: 'sub' }, SEDI[io.sede_id]) : null), avviso(), schedaChiusure(), ...allenamenti, schedaPak(pak, () => vistaCasa(daIscritto), offerta), schede, schedaRate(rate, () => vistaCasa(daIscritto)),
-      schedaTesseraAsi(tesseraAsi), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null,
-      schedaDiretta(), schedaCertificato(cert, () => vistaCasa(daIscritto)), ...schedeEventi(eventi, io, () => vistaCasa(daIscritto)), schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), schedaBacheca(false), schedaSocial(), schedaNotifiche(), linkFaq(),
-      evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
-        h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
-      schedaPremi(premi, () => vistaCasa(daIscritto)), schedaPortaAmico(amicoK),
-      h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
+    const ricarica = () => vistaCasa(daIscritto);
+    const parti = {
+      corsi: [...allenamenti, schedaPak(pak, ricarica, offerta), schede, schedaRate(rate, ricarica), schedaCertificato(cert, ricarica), schedaTesseraAsi(tesseraAsi)],
+      tornei: [...schedeEventi(eventi, io, ricarica),
+        evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
+          h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
+        schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
+      community: [schedaBacheca(false), schedaSocial(), schedaPremi(premi, ricarica), schedaPortaAmico(amicoK)],
+      profilo: [h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Nome'), h('b', {}, `${io.nome} ${io.cognome}`)),
         SEDI[io.sede_id] ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Sede'), h('b', {}, SEDI[io.sede_id])) : null,
         io.livello ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Livello'), h('b', {}, LIVELLI[io.livello] || io.livello)) : null, ...campiProfilo(io)),
+        schedaNotifiche(), linkFaq()] };
+    if (!PARTI_CASA[parteCasa]) parteCasa = 'corsi';
+    const corpo = h('div', { class: 'parte-casa' });
+    const mostraParte = (k) => { parteCasa = k; corpo.replaceChildren(...parti[k].flat().filter(Boolean)); };
+    mostraParte(parteCasa);
+    const menuCasa = h('nav', { class: 'menu-casa', 'aria-label': 'Sezioni' }, scelta(PARTI_CASA, parteCasa, (k) => { mostraParte(k); if (menuCasa.getBoundingClientRect().top < 0) corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Sezioni'));
+    mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, `Ciao ${io.nome}`),
+      SEDI[io.sede_id] ? h('p', { class: 'sub' }, SEDI[io.sede_id]) : null), avviso(), schedaChiusure(), schedaDiretta(),
+      menuCasa,
+      corpo,
       ruolo === 'admin' ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna all\'area responsabile') : null,
       ruolo === 'coach' ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna alle mie lezioni') : null, esci);
     if (ricontrolli > 0 && inRegistrazione()) { ricontrolli--; setTimeout(() => { if (inRegistrazione()) vistaCasa(daIscritto); }, 5000); }
   } catch (e) { errore(e); vistaAccesso(); }
 }
+
+// L'area dell'iscritto è divisa in quattro parti: si vede una parte alla volta.
+const PARTI_CASA = { corsi: '🏐 Corsi', tornei: '🏆 Tornei', community: '💬 Club', profilo: '👤 Profilo' };
+let parteCasa = 'corsi';
 
 /* ---------------- chi è nuovo: prova gratuita e proposta del corso ---------------- */
 const ESPERIENZE = ['Mai giocato', 'Qualche partita in spiaggia', 'Gioco a pallavolo indoor', 'Gioco già a beach volley', 'Faccio tornei'];
@@ -2167,7 +2182,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
   aggiorna();
   return h('section', { class: 'card' },
     h('div', { class: 'row' }, h('h2', {}, `${g.inizia} – ${g.finisce}`), h('b', {}, nomeGruppo(g))),
-    h('p', { class: 'muted' }, [`${FORMULE[g.formula] || g.formula} ${LIVELLI[g.livello] || g.livello}`, g.campo, SEDI[g.sede_id], g.coach ? `con ${g.coach}` : 'senza allenatore'].filter(Boolean).join(' · ')),
+    h('p', { class: 'muted' }, [g.campo, SEDI[g.sede_id], g.coach ? `con ${g.coach}` : 'senza allenatore'].filter(Boolean).join(' · ')),
     scrivibile ? conta : null, salvata,
     g.iscritti.length ? h('div', { class: 'lista' }, ...righe) : h('p', { class: 'muted' }, 'Nessun iscritto in questo gruppo.'), salva, azioniLezione(g, giorno, dopo));
 }
@@ -3814,6 +3829,22 @@ async function adminPagamenti(box, periodo = 'mese', vista = 'scaduta') {
 
 const SCHEDE_ADMIN = { oggi: ['Oggi', adminOggi], rinnovi: ['Rinnovi', adminRinnovi], promo: ['Promo', adminPromo], fipav: ['FIPAV', adminFipav], iscritti: ['Iscritti', adminIscritti], pagamenti: ['Pagamenti', adminPagamenti], nuovi: ['Nuovi', adminNuovi], lezioni: ['Lezioni', adminLezioni], gruppi: ['Gruppi', adminGruppi], eventi: ['Eventi', adminEventi], compensi: ['Compensi', adminCompensi], avvisi: ['Avvisi', adminAvvisi], squadra: ['Squadra', adminSquadra] };
 let adminHaScheda = false;
+// Il menu del responsabile: le sezioni di tutti i giorni sempre in vista, le altre dietro "Altro".
+const PRINCIPALI_ADMIN = ['oggi', 'nuovi', 'lezioni', 'iscritti', 'rinnovi'];
+function menuAdmin(voci, quale, apri) {
+  const prim = Object.fromEntries(PRINCIPALI_ADMIN.filter((k) => voci[k]).map((k) => [k, voci[k]]));
+  const altri = Object.fromEntries(Object.entries(voci).filter(([k]) => !prim[k]));
+  const conti = Object.values(altri).map((l) => Number((String(l).match(/\((\d+)\)/) || [])[1] || 0)).reduce((a, b) => a + b, 0);
+  const inAltri = !!altri[quale];
+  const sotto = h('div', { class: 'menu-altro' }, scelta(altri, inAltri ? quale : null, (k) => apri(k), 'Altre sezioni'));
+  sotto.hidden = !inAltri;
+  const sopra = scelta({ ...prim, altro: `${conti ? `Altro (${conti})` : 'Altro'} ${inAltri ? '▴' : '▾'}` }, inAltri ? 'altro' : quale, (k) => {
+    const b = [...sopra.querySelectorAll('button')].pop();
+    if (k === 'altro') { sotto.hidden = !sotto.hidden; b.textContent = b.textContent.replace(/[▾▴]$/, sotto.hidden ? '▾' : '▴'); return; }
+    sotto.hidden = true; b.textContent = b.textContent.replace(/▴$/, '▾'); apri(k);
+  }, 'Sezioni');
+  return h('nav', { 'aria-label': 'Sezioni', class: 'menu-admin' }, sopra, sotto);
+}
 async function vistaAdmin(quale = 'oggi', haScheda = false) {
   if (quale !== 'lezioni') document.body.classList.remove('largo');
   const box = h('div', { class: 'pagina' });
@@ -3836,7 +3867,7 @@ async function vistaAdmin(quale = 'oggi', haScheda = false) {
     try { await SCHEDE_ADMIN[k][1](qui); } catch (e) { if (qui === attuale) { errore(e); qui.replaceChildren(h('p', { class: 'muted' }, 'Pagina non caricata. Riprova tra poco.')); } }
   };
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Area responsabile'), h('p', { class: 'sub' }, 'Rinnovi, lezioni, gruppi e tesseramenti')),
-    avviso(), h('nav', { 'aria-label': 'Sezioni' }, scelta(voci, quale, apri, 'Sezioni')), box,
+    avviso(), menuAdmin(voci, quale, apri), box,
     h('button', { class: 'link', type: 'button', onclick: async () => { document.body.classList.remove('largo'); let c = null; try { c = await api.mioCoach(); } catch (e) { console.error(e); } vistaCoach(c && c.nome, haScheda, true).catch(errore); } }, 'Vai all’area allenatori'),
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => { document.body.classList.remove('largo'); vistaCasa(true); } }, 'Vai alla mia area iscritto') : null,
     h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
