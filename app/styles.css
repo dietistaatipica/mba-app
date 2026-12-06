@@ -235,3 +235,10 @@ label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 
 .feedback-prova { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(249, 219, 143, .10); border: 1px dashed rgba(249, 219, 143, .55); display: grid; gap: 6px; }
 .feedback-prova textarea { width: 100%; box-sizing: border-box; }
 .feedback-prova .hand.piccolo { font-size: 15px; margin: 0; }
+
+/* menu più semplici */
+.menu-admin .menu-altro { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(136, 185, 241, .35); }
+.menu-casa { position: sticky; top: 0; z-index: 5; padding: 8px 0; background: var(--notte); }
+.parte-casa { scroll-margin-top: 84px; }
+.menu-casa .seg { flex-wrap: nowrap; gap: 6px; }
+.menu-casa .seg button { flex: 1 1 0; padding: 0 2px; font-size: 12.5px; min-height: 44px; }
