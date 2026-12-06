@@ -26,6 +26,16 @@ function apiVera() {
     async ripristinaLezione(gruppo, giorno) { ok(await sb.rpc('ripristina_lezione', { gruppo, giorno_lezione: giorno })); },
     async chiHaRecuperi(giorno) { return ok(await sb.rpc('chi_ha_recuperi', { giorno_lezione: giorno })); },
     async recuperoAMano(iscritto, gruppo, giorno) { ok(await sb.rpc('recupero_a_mano', { iscritto, gruppo, giorno_lezione: giorno })); },
+    async cercaPerLezione(testo) { return ok(await sb.rpc('cerca_per_lezione', { testo })) || []; },
+    async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { ok(await sb.rpc('aggiungi_per_un_giorno', { iscritto, gruppo, giorno_lezione: giorno })); },
+    async togliPerUnGiorno(iscritto, gruppo, giorno) { ok(await sb.rpc('togli_per_un_giorno', { iscritto, gruppo, giorno_lezione: giorno })); },
+    async aggiungiProvaPerUnGiorno(nome, cognome, cellulare, gruppo, giorno) { return ok(await sb.rpc('aggiungi_prova_per_un_giorno', { nome_dato: nome, cognome_dato: cognome, cellulare_dato: cellulare, gruppo, giorno_lezione: giorno })); },
+    async codaLezione(gruppo, giorno) { return ok(await sb.rpc('coda_lezione', { gruppo, giorno_lezione: giorno })) || []; },
+    async prioritaCoda(riga, si) { ok(await sb.rpc('priorita_coda', { riga, si })); },
+    async faiEntrareDallaCoda(riga) { ok(await sb.rpc('fai_entrare_dalla_coda', { riga })); },
+    async codaPerMe() { return ok(await sb.rpc('coda_per_me')) || { piene: [], mie: [] }; },
+    async mettitiInCoda(gruppo, giorno) { return ok(await sb.rpc('mettiti_in_coda', { gruppo, giorno_lezione: giorno })); },
+    async esciDallaCoda(gruppo, giorno) { ok(await sb.rpc('esci_dalla_coda', { gruppo, giorno_lezione: giorno })); },
     async chiediSostituzione(gruppo, giorno) { ok(await sb.rpc('chiedi_sostituzione', { gruppo, giorno_lezione: giorno })); },
     async accettaSostituzione(richiesta) { ok(await sb.rpc('accetta_sostituzione', { richiesta })); },
     async ritiraSostituzione(richiesta) { ok(await sb.rpc('ritira_sostituzione', { richiesta })); },
@@ -412,6 +422,9 @@ function apiDemo() {
     righe: { e1: [{ id: 'r1', iscritto_id: 'i1', nome_esterno: null, cellulare_esterno: null, compagno_nome: 'Marta Ferri', cerca_compagno: false, pagata: true, metodo: 'bonifico', ritirata: false, in_lista_attesa: false, ricevuta_path: null, creata_il: new Date().toISOString(), iscritti: { nome: 'Luca', cognome: 'Conti', cellulare: '333 0000001', livello: 'game' } },
       { id: 'r2', iscritto_id: 'i2', nome_esterno: null, cellulare_esterno: null, compagno_nome: 'Luca Conti', cerca_compagno: false, pagata: false, metodo: null, ritirata: false, in_lista_attesa: false, ricevuta_path: 'demo/r.jpg', creata_il: new Date().toISOString(), iscritti: { nome: 'Marta', cognome: 'Ferri', cellulare: '333 0000002', livello: null } },
       { id: 'r3', iscritto_id: null, nome_esterno: 'Giorgio Sala', cellulare_esterno: '333 0000003', compagno_nome: null, cerca_compagno: true, pagata: false, metodo: null, ritirata: false, in_lista_attesa: true, ricevuta_path: null, creata_il: new Date().toISOString(), iscritti: null }], e2: [] } };
+  const giornoFeriale = (() => { const d = new Date(); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return dataISO(d); })();
+  const demoMieCode = [], demoCoda = [{ id: 'q1', gruppo: 'g2', giorno: giornoFeriale, iscritto_id: 'r-1', nome: 'Martina', cognome: 'Bassi', livello: 'game', priorita: false, t: 1 },
+    { id: 'q2', gruppo: 'g2', giorno: giornoFeriale, iscritto_id: 'r-2', nome: 'Stefano', cognome: 'Orlandi', livello: 'game', priorita: false, t: 2 }];
   const demoOspiti = {}, demoChiRecupera = [{ id: 'r-1', nome: 'Martina', cognome: 'Bassi', livello: 'game', quanti: 1 }, { id: 'r-2', nome: 'Stefano', cognome: 'Orlandi', livello: 'game', quanti: 2 }];
   const demoPresenze = {}, demoSalvate = {}, demoAvvisi = new Set(), demoRecuperi = [], demoAnnulli = {}, demoCompensi = {}, demoCert = { valido: '2026-11-10', attesa: false };
   let demoVoci = [{ id: 'v1', coach_id: 'c1', giorno: dataISO(new Date()), importo: 60, descrizione: 'Torneo di Halloween' }];
@@ -497,6 +510,19 @@ function apiDemo() {
     async annullaLezione(gruppo, giorno, motivo) { demoAnnulli[giorno + gruppo] = motivo; },
     async ripristinaLezione(gruppo, giorno) { delete demoAnnulli[giorno + gruppo]; },
     async chiHaRecuperi() { return demoChiRecupera.filter((x) => x.quanti > 0); },
+    async cercaPerLezione(testo) { const t = String(testo || '').toLowerCase(); return t.length < 2 ? [] : demoChiRecupera.concat([{ id: 'x1', nome: 'Sara', cognome: 'Bianchi', livello: 'game' }, { id: 'x2', nome: 'Luca', cognome: 'Conti', livello: 'skill' }]).filter((x) => `${x.cognome} ${x.nome}`.toLowerCase().includes(t)).slice(0, 12); },
+    async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { const x = (await this.cercaPerLezione('a')).concat(demoChiRecupera).find((y) => y.id === iscritto) || { id: iscritto, nome: 'Ospite', cognome: '' };
+      const k = giorno + gruppo; demoOspiti[k] = (demoOspiti[k] || []).filter((y) => y.id !== iscritto).concat([{ id: x.id, nome: x.nome, cognome: x.cognome, livello: x.livello || null, cellulare: null, certificato: 'valido', presenza: 'prenotato', recupero: false, extra: true }]); },
+    async togliPerUnGiorno(iscritto, gruppo, giorno) { const k = giorno + gruppo; demoOspiti[k] = (demoOspiti[k] || []).filter((y) => y.id !== iscritto); },
+    async aggiungiProvaPerUnGiorno(nome, cognome, cellulare, gruppo, giorno) { if (!String(nome).trim() || !String(cognome).trim()) throw new Error('Scrivi nome e cognome'); const k = giorno + gruppo;
+      demoOspiti[k] = (demoOspiti[k] || []).concat([{ id: 'n' + Date.now(), nome, cognome, livello: null, cellulare: cellulare || null, certificato: 'mancante', presenza: 'prenotato', recupero: false, prova: true, extra: true }]); },
+    async codaLezione(gruppo, giorno) { return demoCoda.filter((x) => x.gruppo === gruppo && x.giorno === giorno).sort((a, b) => (b.priorita - a.priorita) || (a.t - b.t)); },
+    async prioritaCoda(riga, si) { const x = demoCoda.find((y) => y.id === riga); if (x) { x.priorita = si; x.t = Date.now(); } },
+    async faiEntrareDallaCoda(riga) { const x = demoCoda.find((y) => y.id === riga); if (!x) return; demoCoda.splice(demoCoda.indexOf(x), 1); const k = x.giorno + x.gruppo;
+      demoOspiti[k] = (demoOspiti[k] || []).concat([{ id: x.iscritto_id, nome: x.nome, cognome: x.cognome, livello: x.livello, cellulare: null, certificato: 'valido', presenza: 'prenotato', recupero: true }]); },
+    async codaPerMe() { const g = sposta(dataISO(new Date()), 3); return { mie: demoMieCode.map((x) => ({ ...x, posizione: 1 })), piene: demoMieCode.some((x) => x.giorno === g) ? [] : [{ gruppo_id: 'g2', giorno: g, inizia: '20:00', finisce: '21:30', sede_id: 'modena', campo: 'Campo 2', coach: 'Biga', formula: 'standard', livello: 'game', in_coda: 1 }] }; },
+    async mettitiInCoda(gruppo, giorno) { demoMieCode.push({ gruppo_id: gruppo, giorno, inizia: '20:00', finisce: '21:30', sede_id: 'modena', formula: 'standard', livello: 'game' }); return 1; },
+    async esciDallaCoda(gruppo, giorno) { const k = demoMieCode.findIndex((x) => x.gruppo_id === gruppo && x.giorno === giorno); if (k >= 0) demoMieCode.splice(k, 1); },
     async recuperoAMano(iscritto, gruppo, giorno) { const x = demoChiRecupera.find((y) => y.id === iscritto); if (!x || !x.quanti) throw new Error('Questa persona non ha recuperi da usare'); x.quanti -= 1; (demoOspiti[giorno + gruppo] = demoOspiti[giorno + gruppo] || []).push({ id: x.id, nome: x.nome, cognome: x.cognome, livello: x.livello, presenza: 'prenotato', recupero: true, certificato: 'valido' }); },
     async chiediSostituzione(gruppo, giorno) { demoSost.push({ id: 's' + Date.now(), stato: 'richiesta', gruppo_id: gruppo, codice: gruppo === 'g1' ? 'G29' : 'G22', giorno, inizia: gruppo === 'g1' ? '18:30' : '20:00', finisce: gruppo === 'g1' ? '20:00' : '21:30', sede_id: 'modena', campo: 'Campo 2', formula: 'my6', livello: 'game', chiesta_da: 'Davis', accettata_da: null, mia: true, accettata_da_me: false, urgente: false }); },
     async accettaSostituzione(id) { const s = demoSost.find((x) => x.id === id); if (s) { s.stato = 'accettata'; s.accettata_da = 'Davis'; s.accettata_da_me = true; } },
@@ -574,6 +600,7 @@ function apiDemo() {
       const mio = (g) => ruolo === 'admin' || g.coach === 'Davis';
       const gruppi = dow === 0 || dow === 6 ? [] : base.filter((g) => tutti || ruolo === 'admin' || mio(g)).map((g) => ({ ...g, sede_id: 'modena', mio: mio(g), mio_gruppo: g.coach === 'Davis', titolare: g.coach === 'Davis', iniziata: giorno < dataISO(new Date()), motivo: demoAnnulli[giorno + g.gruppo_id] || null, sostituto: null,
         sostituzione: (() => { const s = demoSost.find((x) => x.gruppo_id === g.gruppo_id && x.giorno === giorno); return s ? { id: s.id, stato: s.stato, chiesta_da: s.chiesta_da, mia: s.mia } : null; })(),
+        in_coda: demoCoda.filter((x) => x.gruppo === g.gruppo_id && x.giorno === giorno).length,
         stato: demoAnnulli[giorno + g.gruppo_id] ? 'annullata' : demoPresenze[giorno + g.gruppo_id] ? 'svolta' : 'prevista', salvate_il: demoSalvate[giorno + g.gruppo_id] || null,
         iscritti: [...persone(g.gruppo_id, g.n), ...(demoOspiti[giorno + g.gruppo_id] || []), ...(g.gruppo_id === 'g1' ? [{ id: 'g1-prova', nome: 'Elisa', cognome: 'Fontana', livello: null, cellulare: '333 0000001', certificato: 'mancante', presenza: (demoPresenze[giorno + 'g1'] || {})['g1-prova'] || 'prenotato', recupero: false, prova: true, esperienza: 'Mai giocato' }] : [])]
           .map((p) => mio(g) ? p : { ...p, cellulare: null }) }));
@@ -941,7 +968,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '60 del 6 dicembre';
+const VERSIONE = '61 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2094,7 +2121,7 @@ async function adminIscritti(box) {
 const giornoLungo = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
 const sposta = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return dataISO(d); };
 
-let lezioniDaResponsabile = false;
+let lezioniDaResponsabile = false, lezioniApriScheda = null;
 function azioniLezione(g, giorno, dopo) {
   const zona = h('div', { class: 'azione' });
   const fai = (b, azione, messaggio) => async () => { b.disabled = true; try { await azione(); toast(messaggio); await dopo(); } catch (e) { errore(e); b.disabled = false; } };
@@ -2161,17 +2188,87 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     if (commentiP) commentiP.then((m) => disegna(m[p.id] || null));
     return box;
   };
+  const togliExtra = (p) => {
+    if (!p.extra || !g.mio) return null;
+    const t = h('button', { class: 'link', type: 'button' }, 'Togli (solo per oggi)');
+    t.addEventListener('click', async () => { t.disabled = true;
+      try { await api.togliPerUnGiorno(p.id, g.gruppo_id, giorno); toast(`${p.nome} ${p.cognome} tolto da questa lezione.`); await dopo(); } catch (e) { errore(e); t.disabled = false; } });
+    return t;
+  };
+  const piu = g.mio ? (() => {
+    const zona = h('div', { class: 'azione' });
+    const apri = h('button', { class: 'btn vuoto piccolo', type: 'button' }, '+ Aggiungi una persona per questo giorno');
+    apri.addEventListener('click', () => {
+      const cerca = h('input', { type: 'search', placeholder: 'Scrivi nome o cognome', autocomplete: 'off' });
+      const esiti = h('div', { class: 'lista' });
+      let timer;
+      cerca.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(async () => {
+        const t = cerca.value.trim(); if (t.length < 2) { esiti.replaceChildren(); return; }
+        let lista = []; try { lista = await api.cercaPerLezione(t); } catch (e) { errore(e); return; }
+        const gia = new Set(g.iscritti.map((x) => x.id));
+        esiti.replaceChildren(...(lista.filter((x) => !gia.has(x.id)).map((x) => {
+          const b = h('button', { class: 'link', type: 'button' }, 'Aggiungi');
+          b.addEventListener('click', async () => { b.disabled = true;
+            try { await api.aggiungiPerUnGiorno(x.id, g.gruppo_id, giorno); toast(`${x.nome} ${x.cognome} aggiunto solo per ${giornoBreve(giorno)}.`); await dopo(); } catch (e) { errore(e); b.disabled = false; } });
+          return h('div', { class: 'row' }, h('span', { class: 'chi' }, h('span', {}, `${x.cognome} ${x.nome}`), targaLivello(x.livello)), b);
+        })), ...(lista.length ? [] : [h('p', { class: 'muted' }, 'Nessuno con questo nome.')]));
+      }, 300); });
+      const nuova = lezioniDaResponsabile ? (() => {
+        const z = h('div', {});
+        const mostra = h('button', { class: 'link', type: 'button' }, 'Non è ancora iscritto? Aggiungilo in prova');
+        mostra.addEventListener('click', () => {
+          const n = h('input', { type: 'text', placeholder: 'Nome', autocomplete: 'off' }), c = h('input', { type: 'text', placeholder: 'Cognome', autocomplete: 'off' }), tel = h('input', { type: 'tel', placeholder: 'Cellulare (se ce l\'hai)', autocomplete: 'off' });
+          const ok = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Aggiungi in prova');
+          ok.addEventListener('click', async () => { ok.disabled = true;
+            try { await api.aggiungiProvaPerUnGiorno(n.value.trim(), c.value.trim(), tel.value.trim(), g.gruppo_id, giorno); toast(`${n.value.trim()} ${c.value.trim()} aggiunto in prova solo per ${giornoBreve(giorno)}.`); await dopo(); }
+            catch (e) { errore(e); ok.disabled = false; } });
+          z.replaceChildren(h('p', { class: 'hand piccolo' }, 'PERSONA NUOVA IN PROVA'), h('p', { class: 'muted' }, 'Entra in questa lezione come prova gratuita. Se poi si iscrive, la trovi già tra gli iscritti.'), n, c, tel, ok);
+          n.focus();
+        });
+        z.append(mostra);
+        return z;
+      })() : null;
+      zona.replaceChildren(h('p', { class: 'muted' }, 'Solo per questa lezione (es. per non essere dispari): non usa recuperi e non cambia il gruppo. Si può togliere fino all\'ultimo.'),
+        cerca, esiti, nuova, h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(apri) }, 'Chiudi'));
+      cerca.focus();
+    });
+    zona.append(apri);
+    return zona;
+  })() : null;
+  const coda = g.in_coda ? (() => {
+    const box = h('div', { class: 'coda-lezione' }, h('p', { class: 'muted' }, 'Carico la coda…'));
+    const carica = async () => {
+      let lista = []; try { lista = await api.codaLezione(g.gruppo_id, giorno); } catch (e) { console.error(e); }
+      if (!lista.length) { box.replaceChildren(); return; }
+      box.replaceChildren(h('p', { class: 'hand piccolo' }, `IN CODA (${lista.length})`),
+        h('p', { class: 'muted' }, 'La lezione è piena. Quando si libera un posto entra da solo il primo della lista e riceve un avviso.'),
+        h('div', { class: 'lista' }, ...lista.map((x, k) => {
+          const az = [];
+          if (lezioniDaResponsabile) {
+            const pr = h('button', { class: 'link', type: 'button' }, x.priorita ? 'Togli priorità' : 'Dai priorità');
+            pr.addEventListener('click', async () => { pr.disabled = true; try { await api.prioritaCoda(x.id, !x.priorita); toast(x.priorita ? 'Priorità tolta.' : `${x.nome} passa davanti in coda.`); await dopo(); } catch (e) { errore(e); pr.disabled = false; } });
+            const en = h('button', { class: 'link', type: 'button' }, 'Fai entrare adesso');
+            en.addEventListener('click', async () => { en.disabled = true; try { await api.faiEntrareDallaCoda(x.id); toast(`${x.nome} ${x.cognome} è dentro (usa un suo recupero).`); await dopo(); } catch (e) { errore(e); en.disabled = false; } });
+            az.push(h('div', { class: 'row' }, pr, en));
+          }
+          return h('div', { class: 'riga' }, h('span', { class: 'chi' }, h('b', {}, `${k + 1}. ${x.cognome} ${x.nome}`), x.priorita ? h('span', { class: 'targa mini' }, '★ Priorità') : null, targaLivello(x.livello)), ...az);
+        })));
+    };
+    carica();
+    return box;
+  })() : null;
   const righe = g.iscritti.map((p) => {
-    const avvisi = [p.prova ? 'Prova gratuita' : null, p.pak ? 'Pak 11' : null, p.recupero ? 'Recupero' : null, p.presenza === 'annullato_da_iscritto' ? 'Ha avvisato che non viene' : null,
+    const avvisi = [p.extra ? 'Solo per oggi' : null, p.prova ? 'Prova gratuita' : null, p.pak ? 'Pak 11' : null, p.recupero ? 'Recupero' : null, p.presenza === 'annullato_da_iscritto' ? 'Ha avvisato che non viene' : null,
       p.certificato === 'scaduto' ? 'Certificato scaduto' : p.certificato === 'mancante' ? 'Certificato mancante' : null].filter(Boolean);
-    const nome = h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a)));
-    if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null));
+    const linkScheda = lezioniApriScheda ? h('button', { class: 'link piccolo', type: 'button', onclick: () => lezioniApriScheda(p.id) }, 'Scheda ›') : null;
+    const nome = h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), linkScheda, ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a)));
+    if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null), togliExtra(p));
     const b = h('button', { class: 'presenza', type: 'button' });
     const dip = () => { const c = stato.get(p.id) === 'presente'; b.textContent = c ? 'Presente' : 'Assente'; b.setAttribute('aria-pressed', String(c)); b.setAttribute('aria-label', `${p.nome} ${p.cognome}: ${c ? 'presente' : 'assente'}. Tocca per cambiare`); };
     b.addEventListener('click', () => { stato.set(p.id, stato.get(p.id) === 'presente' ? 'assente' : 'presente'); dip(); aggiorna(); });
     dip();
     return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, b), p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
-      p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, p.cellulare) : null, p.prova ? feedbackProva(p) : null);
+      p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, p.cellulare) : null, p.prova ? feedbackProva(p) : null, togliExtra(p));
   });
   const salva = scrivibile && g.iscritti.length ? h('button', { class: 'btn', type: 'button', onclick: async () => {
     salva.disabled = true;
@@ -2184,7 +2281,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     h('div', { class: 'row' }, h('h2', {}, `${g.inizia} – ${g.finisce}`), h('b', {}, nomeGruppo(g))),
     h('p', { class: 'muted' }, [g.campo, SEDI[g.sede_id], g.coach ? `con ${g.coach}` : 'senza allenatore'].filter(Boolean).join(' · ')),
     scrivibile ? conta : null, salvata,
-    g.iscritti.length ? h('div', { class: 'lista' }, ...righe) : h('p', { class: 'muted' }, 'Nessun iscritto in questo gruppo.'), salva, azioniLezione(g, giorno, dopo));
+    g.iscritti.length ? h('div', { class: 'lista' }, ...righe) : h('p', { class: 'muted' }, 'Nessun iscritto in questo gruppo.'), salva, coda, piu, azioniLezione(g, giorno, dopo));
 }
 
 // Scuola chiusa nei prossimi 14 giorni: un riquadro ben visibile in cima, per iscritti, allenatori e responsabile.
@@ -2222,6 +2319,7 @@ async function schedaPresenzeMancanti(box, apri) {
 
 async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false, dopoAzione = null } = {}) {
   lezioniDaResponsabile = responsabile;
+  lezioniApriScheda = responsabile ? (id) => { const torna = giorno; adminScheda(box, id, () => { lezioniGiornoDaAprire = torna; return vistaLezioni(box, { responsabile, ancheAllenatore, dopoAzione }).catch(errore); }).catch(errore); } : null;
   let giorno = lezioniGiornoDaAprire || dataISO(new Date()), tutti = responsabile && !ancheAllenatore;
   lezioniGiornoDaAprire = null;
   const corpo = h('div', { class: 'pagina' });
@@ -4046,7 +4144,27 @@ function schedeAllenamenti(area, ricarica) {
     n && !area.abbonamento_attivo ? h('p', { class: 'allerta' }, 'Per recuperare serve un abbonamento attivo.') : null,
     n && area.abbonamento_attivo && sedi.length > 1 ? scelta({ tutte: 'Tutte', modena: 'Modena', mantova: 'Mantova' }, sede, (k) => { sede = k; quante = 8; dipingi(); }, 'Sede') : null,
     n && area.abbonamento_attivo ? lista : null);
-  return [allenamenti, recuperi];
+  const code = h('div', {});
+  api.codaPerMe().then((c) => {
+    const pezzi = [];
+    if (c.mie.length) pezzi.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'SEI IN CODA'),
+      h('p', { class: 'muted' }, 'Se si libera un posto entri da solo, usando un tuo recupero, e ti arriva un avviso.'),
+      h('div', { class: 'lista' }, ...c.mie.map((x) => {
+        const b = h('button', { class: 'link', type: 'button' }, 'Esci dalla coda');
+        b.addEventListener('click', fai(b, () => api.esciDallaCoda(x.gruppo_id, x.giorno), 'Sei uscito dalla coda.'));
+        return h('div', { class: 'riga' }, h('b', { class: 'capo' }, quando(x)), h('p', { class: 'muted' }, [`${FORMULE[x.formula] || x.formula} ${LIVELLI[x.livello] || x.livello}`, SEDI[x.sede_id], `${x.posizione}° in coda`].filter(Boolean).join(' · ')), b);
+      }))));
+    if (c.piene.length && area.abbonamento_attivo) pezzi.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'LEZIONI PIENE'),
+      h('p', { class: 'muted' }, 'Qui non c\'è posto, ma puoi metterti in coda: se qualcuno avvisa che non viene, entra il primo della coda.'),
+      h('div', { class: 'lista' }, ...c.piene.slice(0, 8).map((x) => {
+        const b = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Mettimi in coda');
+        b.addEventListener('click', fai(b, () => api.mettitiInCoda(x.gruppo_id, x.giorno), 'Sei in coda: ti avvisiamo se entri.'));
+        return h('div', { class: 'riga' }, h('b', { class: 'capo' }, quando(x)),
+          h('p', { class: 'muted' }, [`${FORMULE[x.formula] || x.formula} ${LIVELLI[x.livello] || x.livello}`, dove(x), x.in_coda ? `${x.in_coda} già in coda` : 'nessuno in coda'].join(' · ')), b);
+      }))));
+    code.replaceChildren(...pezzi);
+  }).catch((e) => console.error(e));
+  return [allenamenti, recuperi, code];
 }
 
 function schedaCertificato(c, ricarica) {
