@@ -34,6 +34,7 @@ function apiVera() {
     async prioritaCoda(riga, si) { ok(await sb.rpc('priorita_coda', { riga, si })); },
     async faiEntrareDallaCoda(riga) { ok(await sb.rpc('fai_entrare_dalla_coda', { riga })); },
     async mettiInCodaPer(iscritto, gruppo, giorno) { ok(await sb.rpc('metti_in_coda_per', { iscritto, gruppo, giorno_lezione: giorno })); },
+    async mettiInCodaNuovo(nome, cognome, cellulare, gruppo, giorno) { return ok(await sb.rpc('metti_in_coda_nuovo', { nome_dato: nome, cognome_dato: cognome, cellulare_dato: cellulare, gruppo, giorno_lezione: giorno })); },
     async codaPerMe() { return ok(await sb.rpc('coda_per_me')) || { piene: [], mie: [] }; },
     async mettitiInCoda(gruppo, giorno) { return ok(await sb.rpc('mettiti_in_coda', { gruppo, giorno_lezione: giorno })); },
     async esciDallaCoda(gruppo, giorno) { ok(await sb.rpc('esci_dalla_coda', { gruppo, giorno_lezione: giorno })); },
@@ -516,7 +517,9 @@ function apiDemo() {
     async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { const x = demoCercati.find((y) => y.id === iscritto) || { id: iscritto, nome: 'Ospite', cognome: '' };
       const k = giorno + gruppo; demoOspiti[k] = (demoOspiti[k] || []).filter((y) => y.id !== iscritto).concat([{ id: x.id, nome: x.nome, cognome: x.cognome, livello: x.livello || null, cellulare: null, certificato: 'valido', presenza: 'prenotato', recupero: false, extra: true }]); },
     async togliPerUnGiorno(iscritto, gruppo, giorno) { const k = giorno + gruppo; demoOspiti[k] = (demoOspiti[k] || []).filter((y) => y.id !== iscritto); },
-    async aggiungiProvaPerUnGiorno(nome, cognome, cellulare, gruppo, giorno) { if (!String(nome).trim() || !String(cognome).trim()) throw new Error('Scrivi nome e cognome'); const k = giorno + gruppo;
+    async mettiInCodaNuovo(nome, cognome, cellulare, gruppo, giorno) { if (!String(nome).trim()) throw new Error('Scrivi almeno il nome');
+      demoCoda.push({ id: 'q' + Date.now(), gruppo, giorno, iscritto_id: 'n' + Date.now(), nome, cognome, livello: null, priorita: false, da_responsabile: true, t: Date.now() }); },
+    async aggiungiProvaPerUnGiorno(nome, cognome, cellulare, gruppo, giorno) { if (!String(nome).trim()) throw new Error('Scrivi almeno il nome'); const k = giorno + gruppo;
       demoOspiti[k] = (demoOspiti[k] || []).concat([{ id: 'n' + Date.now(), nome, cognome, livello: null, cellulare: cellulare || null, certificato: 'mancante', presenza: 'prenotato', recupero: false, prova: true, extra: true }]); },
     async codaLezione(gruppo, giorno) { return demoCoda.filter((x) => x.gruppo === gruppo && x.giorno === giorno).sort((a, b) => (b.priorita - a.priorita) || (a.t - b.t)); },
     async prioritaCoda(riga, si) { const x = demoCoda.find((y) => y.id === riga); if (x) { x.priorita = si; x.t = Date.now(); } },
@@ -2222,14 +2225,19 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
       }, 300); });
       const nuova = lezioniDaResponsabile ? (() => {
         const z = h('div', {});
-        const mostra = h('button', { class: 'link', type: 'button' }, 'Non è ancora iscritto? Aggiungilo in prova');
+        const mostra = h('button', { class: 'link', type: 'button' }, 'Non è ancora iscritto? Basta il nome');
         mostra.addEventListener('click', () => {
-          const n = h('input', { type: 'text', placeholder: 'Nome', autocomplete: 'off' }), c = h('input', { type: 'text', placeholder: 'Cognome', autocomplete: 'off' }), tel = h('input', { type: 'tel', placeholder: 'Cellulare (se ce l\'hai)', autocomplete: 'off' });
+          const n = h('input', { type: 'text', placeholder: 'Nome', autocomplete: 'off' }), c = h('input', { type: 'text', placeholder: 'Cognome (se lo sai)', autocomplete: 'off' }), tel = h('input', { type: 'tel', placeholder: 'Cellulare (se ce l\'hai)', autocomplete: 'off' });
           const ok = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Aggiungi in prova');
           ok.addEventListener('click', async () => { ok.disabled = true;
             try { await api.aggiungiProvaPerUnGiorno(n.value.trim(), c.value.trim(), tel.value.trim(), g.gruppo_id, giorno); toast(`${n.value.trim()} ${c.value.trim()} aggiunto in prova solo per ${giornoBreve(giorno)}.`); await dopo(); }
             catch (e) { errore(e); ok.disabled = false; } });
-          z.replaceChildren(h('p', { class: 'hand piccolo' }, 'PERSONA NUOVA IN PROVA'), h('p', { class: 'muted' }, 'Entra in questa lezione come prova gratuita. Se poi si iscrive, la trovi già tra gli iscritti.'), n, c, tel, ok);
+          const coda = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Metti in coda');
+          coda.addEventListener('click', async () => { coda.disabled = true;
+            try { await api.mettiInCodaNuovo(n.value.trim(), c.value.trim(), tel.value.trim(), g.gruppo_id, giorno); toast(`${n.value.trim()} è in coda: entra in prova appena si libera un posto.`); await dopo(); }
+            catch (e) { errore(e); coda.disabled = false; } });
+          z.replaceChildren(h('p', { class: 'hand piccolo' }, 'PERSONA NON ANCORA ISCRITTA'), h('p', { class: 'muted' }, 'Basta il nome. "Aggiungi in prova" la mette subito nella lezione; "Metti in coda" la fa entrare appena si libera un posto. Fa la prova gratuita; se poi si iscrive, la trovi già tra gli iscritti.'),
+            n, c, tel, h('div', { class: 'row' }, ok, coda));
           n.focus();
         });
         z.append(mostra);

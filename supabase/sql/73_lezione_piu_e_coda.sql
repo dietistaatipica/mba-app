@@ -62,19 +62,30 @@ begin
   if not found then raise exception 'Questa persona non era stata aggiunta per quel giorno'; end if;
 end $$;
 
+-- Persona nuova (non ancora iscritta): basta il nome. Se c'è già una scheda con lo stesso nome e cognome, usa quella.
+create or replace function crea_ospite(nome_dato text, cognome_dato text, cellulare_dato text, sede text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare nuovo uuid;
+begin
+  if nullif(trim(nome_dato), '') is null then raise exception 'Scrivi almeno il nome'; end if;
+  if nullif(trim(cognome_dato), '') is not null then
+    select i.id into nuovo from iscritti i where lower(i.nome) = lower(trim(nome_dato)) and lower(i.cognome) = lower(trim(cognome_dato)) limit 1;
+  end if;
+  if nuovo is null then
+    insert into iscritti (nome, cognome, cellulare, sede_id) values (initcap(trim(nome_dato)), coalesce(initcap(nullif(trim(cognome_dato), '')), ''), nullif(trim(cellulare_dato), ''), sede) returning id into nuovo;
+  end if;
+  return nuovo;
+end $$;
+
 -- Persona nuova, in prova, aggiunta a una lezione dal responsabile.
 create or replace function aggiungi_prova_per_un_giorno(nome_dato text, cognome_dato text, cellulare_dato text, gruppo uuid, giorno_lezione date) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare nuovo uuid; g gruppi%rowtype; lez uuid;
 begin
   if ruolo_corrente() is distinct from 'admin' then raise exception 'Solo il responsabile aggiunge persone nuove'; end if;
-  if nullif(trim(nome_dato), '') is null or nullif(trim(cognome_dato), '') is null then raise exception 'Scrivi nome e cognome'; end if;
   select * into g from gruppi where id = gruppo and attivo;
   if g.id is null then raise exception 'Gruppo non trovato'; end if;
-  select i.id into nuovo from iscritti i where lower(i.nome) = lower(trim(nome_dato)) and lower(i.cognome) = lower(trim(cognome_dato)) limit 1;
-  if nuovo is null then
-    insert into iscritti (nome, cognome, cellulare, sede_id) values (initcap(trim(nome_dato)), initcap(trim(cognome_dato)), nullif(trim(cellulare_dato), ''), g.sede_id) returning id into nuovo;
-  end if;
+  nuovo := crea_ospite(nome_dato, cognome_dato, cellulare_dato, g.sede_id);
   perform aggiungi_per_un_giorno(nuovo, gruppo, giorno_lezione);
   select l.id into lez from lezioni l where l.gruppo_id = gruppo and l.giorno = giorno_lezione;
   update presenze set prova = true where lezione_id = lez and iscritto_id = nuovo;
@@ -152,7 +163,8 @@ begin
   select id into blocco from blocchi b where c.giorno between b.inizia_il and b.finisce_il order by b.inizia_il limit 1;
   insert into lezioni (gruppo_id, giorno, blocco_id) values (c.gruppo_id, c.giorno, blocco)
   on conflict (gruppo_id, giorno) do update set blocco_id = coalesce(lezioni.blocco_id, excluded.blocco_id) returning id into lez;
-  insert into presenze (lezione_id, iscritto_id, stato, recupero, recupero_di, extra) values (lez, c.iscritto_id, 'prenotato', true, da, da is null)
+  insert into presenze (lezione_id, iscritto_id, stato, recupero, recupero_di, extra, prova) values (lez, c.iscritto_id, 'prenotato', true, da, da is null,
+    da is null and not exists (select 1 from abbonamenti a where a.iscritto_id = c.iscritto_id))
   on conflict (lezione_id, iscritto_id) do nothing;
   update coda_lezioni set stato = 'entrato', chiusa_il = now() where id = c.id;
   select utente_id into u from iscritti where id = c.iscritto_id;
@@ -279,6 +291,19 @@ begin
   perform riempi_dalla_coda(gruppo, giorno_lezione);
 end $$;
 
+-- Il responsabile mette in coda una persona non ancora iscritta (basta il nome): quando entra, fa la prova.
+create or replace function metti_in_coda_nuovo(nome_dato text, cognome_dato text, cellulare_dato text, gruppo uuid, giorno_lezione date) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare g gruppi%rowtype; nuovo uuid;
+begin
+  if ruolo_corrente() is distinct from 'admin' then raise exception 'Solo il responsabile mette in coda altre persone'; end if;
+  select * into g from gruppi where id = gruppo and attivo;
+  if g.id is null then raise exception 'Gruppo non trovato'; end if;
+  nuovo := crea_ospite(nome_dato, cognome_dato, cellulare_dato, g.sede_id);
+  perform metti_in_coda_per(nuovo, gruppo, giorno_lezione);
+  return nuovo;
+end $$;
+
 -- Il responsabile dà (o toglie) la priorità a chi è in coda.
 create or replace function priorita_coda(riga uuid, si boolean) returns void
 language plpgsql security definer set search_path = public as $$
@@ -356,7 +381,7 @@ declare f text;
 begin
   foreach f in array array['puo_gestire_lezione(uuid, date)', 'cerca_per_lezione(text)', 'aggiungi_per_un_giorno(uuid, uuid, date)', 'togli_per_un_giorno(uuid, uuid, date)',
                            'aggiungi_prova_per_un_giorno(text, text, text, uuid, date)', 'mettiti_in_coda(uuid, date)', 'esci_dalla_coda(uuid, date)', 'coda_per_me()',
-                           'coda_lezione(uuid, date)', 'priorita_coda(uuid, boolean)', 'fai_entrare_dalla_coda(uuid)', 'metti_in_coda_per(uuid, uuid, date)'] loop
+                           'coda_lezione(uuid, date)', 'priorita_coda(uuid, boolean)', 'fai_entrare_dalla_coda(uuid)', 'metti_in_coda_per(uuid, uuid, date)', 'metti_in_coda_nuovo(text, text, text, uuid, date)'] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
@@ -367,4 +392,5 @@ revoke execute on function recupero_valido_per(uuid, uuid, date) from public, an
 revoke execute on function entra_dalla_coda(uuid, boolean) from public, anon, authenticated;
 revoke execute on function riempi_dalla_coda(uuid, date) from public, anon, authenticated;
 revoke execute on function livello_ok(uuid, uuid) from public, anon, authenticated;
+revoke execute on function crea_ospite(text, text, text, text) from public, anon, authenticated;
 revoke execute on function lezione_aperta_per(uuid, uuid, date) from public, anon, authenticated;
