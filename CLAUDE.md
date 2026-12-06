@@ -23,8 +23,11 @@ netlify.toml          Netlify pubblica la cartella app/
 
 1. Lavora su un **branch nuovo** e apri una **pull request**: Netlify crea un'anteprima con un link. Dai il link a Davis, che la prova dal telefono.
 2. Quando Davis approva e la pull request entra in `main`, Netlify mette online l'app da solo.
-3. Se la modifica ha anche un **file SQL**, dillo chiaramente a Davis: va copiato e incollato nell'SQL Editor di Supabase **prima** di approvare la modifica all'app. Non eseguire mai SQL sul database da solo.
-4. Le **funzioni Supabase** (`supabase/functions/…`) si aggiornano a mano dal pannello di Supabase. Dopo ogni aggiornamento, "Verify JWT" deve restare **spento** (OFF).
+3. Se la modifica ha anche un **file SQL**, il file va comunque salvato in `supabase/sql/` con il numero successivo. Poi:
+   - se Supabase è collegato a Claude: spiega a Davis in parole semplici cosa cambia nel database e **aspetta il suo "ok" esplicito** prima di eseguirlo. Esegui solo quel file, **prima** che la modifica all'app entri in `main`, e controlla che sia andato a buon fine;
+   - se Supabase non è collegato: dillo chiaramente a Davis, che lo copia e incolla nell'SQL Editor di Supabase **prima** di approvare la modifica all'app.
+4. Le **funzioni Supabase** (`supabase/functions/…`): se Supabase è collegato, aggiornale tu dopo l'"ok" di Davis; altrimenti si aggiornano a mano dal pannello di Supabase. Dopo ogni aggiornamento, "Verify JWT" deve restare **spento** (OFF).
+5. Senza l'"ok" di Davis non si esegue nulla sul database, nemmeno una piccola correzione. Leggere il database per capire com'è fatto, invece, si può sempre.
 
 ## Regole di sicurezza (non derogabili)
 
