@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 72). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 73). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -57,6 +57,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `oggi_tocca_a_te()` raccoglie tutto quello che aspetta il responsabile; `giro_del_mattino()` parte alle 6:30 UTC (pg_cron `mba-mattino`) e manda le email.
 - `collaboratori` = la squadra (allenatori + altri), gestita dalla sezione "Squadra".
 - Richieste tornei FIPAV (SQL 69): gli iscritti chiedono dal calendario l'iscrizione alle tappe del "Campionato Italiano per società" (solo quelle: `torneo_richiedibile()`); il responsabile le vede raggruppate per torneo nella sezione FIPAV (`richieste_tornei_elenco()`, `gestisci_richiesta_torneo()`).
+- Feedback sulle prove (SQL 72): sotto chi fa la prova gratuita l'allenatore scrive un commento (`commenta_prova`) che vede solo il responsabile, nella sezione Nuovi (`commenti_prove`). La tabella `commenti_prova` non è leggibile dagli iscritti.
 - Presenze mancanti (SQL 66): `lezioni_senza_presenze()` trova le lezioni passate (ultimi 7 giorni, dal 7/12/2026) senza presenze salvate; `manda_promemoria_presenze()` (pg_cron `mba-presenze`, 7:00 UTC) manda l'email all'allenatore; nell'app un riquadro rosso in cima all'area allenatore (e in "Oggi" del responsabile) le elenca.
 - Storico 21 set – 6 dic 2026 portato da APPpalestre (SQL 64 + 65 fuori repo): le disdette con `recupero_chiuso` non danno recuperi.
 

@@ -230,3 +230,8 @@ label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 
 .richiesta-torneo textarea, .richiesta-torneo input { width: 100%; box-sizing: border-box; }
 .gruppo-torneo { border: 1px solid rgba(136, 185, 241, .35); border-radius: 14px; padding: 12px; margin: 12px 0; }
 .gruppo-torneo .riga input { width: 100%; box-sizing: border-box; margin: 6px 0; }
+
+/* feedback dell'allenatore sulla prova (lo vede solo il responsabile) */
+.feedback-prova { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(249, 219, 143, .10); border: 1px dashed rgba(249, 219, 143, .55); display: grid; gap: 6px; }
+.feedback-prova textarea { width: 100%; box-sizing: border-box; }
+.feedback-prova .hand.piccolo { font-size: 15px; margin: 0; }

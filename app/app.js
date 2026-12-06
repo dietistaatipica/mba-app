@@ -119,6 +119,8 @@ function apiVera() {
     async settimana(lunedi, sede) { return ok(await sb.rpc('settimana_lezioni', { lunedi, sede })); },
     async dettaglioLezione(gruppo, giorno) { return ok(await sb.rpc('dettaglio_lezione', { gruppo, giorno_lezione: giorno })); },
     async salvaPresenze(gruppo, giorno, presenti, assenti) { return ok(await sb.rpc('salva_presenze', { gruppo, giorno_lezione: giorno, presenti, assenti })); },
+    async commentiProveLezione(gruppo, giorno) { return ok(await sb.rpc('commenti_prove_lezione', { gruppo, giorno_lezione: giorno })) || {}; },
+    async commentaProva(iscritto, gruppo, giorno, testo) { ok(await sb.rpc('commenta_prova', { iscritto, gruppo, giorno_lezione: giorno, testo_dato: testo || '' })); },
     async scontoIban() {
       const r = ok(await sb.from('impostazioni').select('valore').eq('chiave', 'sconto_iban').maybeSingle());
       return r ? Number(r.valore) : SCONTO_IBAN_DEFAULT;
@@ -310,6 +312,7 @@ function apiVera() {
       async togliPakPer(iscritto, gruppo, giorno) { ok(await sb.rpc('togli_pak_per', { iscritto, gruppo, giorno_lezione: giorno })); },
       async nuovi() { return ok(await sb.rpc('nuovi_iscritti')); },
       async amiciPortati() { return ok(await sb.rpc('amici_portati')) || {}; },
+      async commentiProve() { return ok(await sb.rpc('commenti_prove')) || {}; },
       async segnaAmico(iscritto, k) { return ok(await sb.rpc('segna_amico', { amico: iscritto, codice_dato: k })); },
       async prossimeLezioni(gruppo) { return ok(await sb.rpc('prossime_lezioni', { gruppo, quante: 6 })); },
       async fissaProva(proposta, gruppo, giorno) { ok(await sb.rpc('fissa_prova', { proposta, gruppo, giorno_lezione: giorno })); },
@@ -376,6 +379,7 @@ function apiDemo() {
     { id: 'rt1', codice: 'f18F', torneo: 'Campionato Italiano per società Bronze', genere: 'F', dal: gDemo(18), citta: 'Modena', compagno: 'Chiara Riva', nota: null, stato: 'nuova', nome: 'Giulia', cognome: 'Bassi', matricola: '204511', fipav_scade_il: '2027-06-30', cert_agonistico: '2027-05-02', creata_il: new Date(Date.now() - 864e5).toISOString() },
     { id: 'rt2', codice: 'f18F', torneo: 'Campionato Italiano per società Bronze', genere: 'F', dal: gDemo(18), citta: 'Modena', compagno: 'Giulia Bassi', nota: 'Se possibile nello stesso girone', stato: 'nuova', nome: 'Chiara', cognome: 'Riva', matricola: null, fipav_scade_il: null, cert_agonistico: '2026-11-30', creata_il: new Date(Date.now() - 5 * 36e5).toISOString() },
     { id: 'rt3', codice: 'f45M', torneo: 'Campionato Italiano per società Silver', genere: 'M', dal: gDemo(45), citta: 'Mantova', compagno: null, nota: 'Cerco compagno', stato: 'iscritta', nome: 'Luca', cognome: 'Neri', matricola: '198877', fipav_scade_il: '2027-06-30', cert_agonistico: '2027-01-20', creata_il: new Date(Date.now() - 3 * 864e5).toISOString() }];
+  const demoCommenti = {};
   let dentro = false, pagato = false, fipav = null, ruolo = 'iscritto', demoNuovo = null; const demoPak = new Set(); const demoProfilo = { taglia: null, club: null };
   const demoFoto = (colore, scritta) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${colore}"/><circle cx="310" cy="70" r="34" fill="#fff" opacity=".7"/><text x="200" y="165" font-family="Arial" font-size="24" font-weight="bold" text-anchor="middle" fill="#343755">${scritta}</text></svg>`);
   const dp = (id, a, b, pa, pb) => ({ id, turno: 1, a, b, punti_a: pa, punti_b: pb });
@@ -611,6 +615,8 @@ function apiDemo() {
         certificato_al: p.certificato === 'mancante' ? null : p.certificato === 'scaduto' ? '2026-11-20' : '2027-06-30', tessera_al: p.prova ? null : '2027-08-31', tessera_asi: p.prova ? null : '25MO' + (1040 + j),
         presenti_blocco: p.prova ? 0 : 9 - (j % 4), assenti_blocco: j % 4, recuperi_da_usare: j % 3 === 0 ? 1 : 0 })) };
     },
+    async commentiProveLezione(gruppo, giorno) { const k = giorno + '|' + gruppo + '|'; return Object.fromEntries(Object.entries(demoCommenti).filter(([x]) => x.startsWith(k)).map(([x, v]) => [x.slice(k.length), v])); },
+    async commentaProva(iscritto, gruppo, giorno, testo) { const k = giorno + '|' + gruppo + '|' + iscritto; if (testo && testo.trim()) demoCommenti[k] = { testo: testo.trim(), da: ruolo === 'coach' ? 'Claudio' : 'Responsabile', il: new Date().toISOString() }; else delete demoCommenti[k]; },
     async salvaPresenze(gruppo, giorno, presenti, assenti) {
       demoPresenze[giorno + gruppo] = Object.fromEntries([...presenti.map((x) => [x, 'presente']), ...assenti.map((x) => [x, 'assente'])]);
       demoSalvate[giorno + gruppo] = new Date().toISOString(); return demoSalvate[giorno + gruppo];
@@ -844,6 +850,8 @@ function apiDemo() {
         async togliPakPer(_i, gruppo, giorno) { demoPakAdmin.pren = demoPakAdmin.pren.filter((x) => !(x.gruppo_id === gruppo && x.giorno === giorno)); },
         async nuovi() { return demoNuovi; },
         async amiciPortati() { return { [demoNuovi[0] && demoNuovi[0].iscritto_id]: { da: 'Sara Bianchi', premiato: false } }; },
+        async commentiProve() { const v = demoNuovi.find((x) => x.stato === 'in_valutazione'); const out = v ? { [v.iscritto_id]: { testo: 'Buona coordinazione, palleggio da migliorare. Direi First.', da: 'Claudio', il: new Date().toISOString(), giorno: v.prova && v.prova.giorno } } : {};
+          for (const [k, c] of Object.entries(demoCommenti)) out[k.split('|')[2]] = { ...c, giorno: k.split('|')[0] }; return out; },
         async segnaAmico() { return 'Sara'; },
         async prossimeLezioni() { return [2, 9, 16, 23].map((n, k) => ({ giorno: tra(n), liberi: k === 1 ? 0 : 1 })); },
         async fissaProva(id, gruppo, giorno) { demoNuovi = demoNuovi.map((x) => x.id === id ? { ...x, stato: 'prova_fissata', prova: { ...provaDemo(0, 'prenotato'), giorno } } : x); },
@@ -933,7 +941,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '57 del 6 dicembre';
+const VERSIONE = '58 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2121,6 +2129,23 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
   const conta = h('p', { class: 'hand' });
   const aggiorna = () => { const a = [...stato.values()].filter((x) => x === 'assente').length; conta.textContent = `${g.iscritti.length - a} PRESENTI · ${a} ASSENTI`; };
   const salvata = g.salvate_il ? h('p', { class: 'ok' }, `Presenze salvate il ${dataOra(g.salvate_il)}`) : null;
+  const commentiP = g.iscritti.some((p) => p.prova) ? api.commentiProveLezione(g.gruppo_id, giorno).catch((e) => { console.error(e); return {}; }) : null;
+  const feedbackProva = (p) => {
+    const box = h('div', { class: 'feedback-prova' });
+    const disegna = (c) => {
+      const testo = h('textarea', { rows: 2, maxlength: 600, placeholder: 'Com\'è andata? Livello, punti forti, cosa migliorare…' });
+      testo.value = (c && c.testo) || '';
+      const salvaC = h('button', { class: 'btn vuoto piccolo', type: 'button' }, c ? 'Aggiorna il commento' : 'Salva il commento');
+      salvaC.addEventListener('click', async () => { salvaC.disabled = true;
+        try { await api.commentaProva(p.id, g.gruppo_id, giorno, testo.value); toast(testo.value.trim() ? 'Commento salvato: lo vede solo il responsabile.' : 'Commento tolto.'); disegna(testo.value.trim() ? { testo: testo.value.trim(), da: c && c.da, il: new Date().toISOString() } : null); }
+        catch (e) { errore(e); salvaC.disabled = false; } });
+      box.replaceChildren(h('p', { class: 'hand piccolo' }, 'FEEDBACK SULLA PROVA'), h('p', { class: 'muted' }, '🔒 Lo vede solo il responsabile: la persona non lo vede mai.'),
+        c && c.da ? h('p', { class: 'muted' }, `Scritto da ${c.da}${c.il ? ` il ${dataOra(c.il)}` : ''}`) : null, testo, salvaC);
+    };
+    box.append(h('p', { class: 'muted' }, 'Carico il commento…'));
+    if (commentiP) commentiP.then((m) => disegna(m[p.id] || null));
+    return box;
+  };
   const righe = g.iscritti.map((p) => {
     const avvisi = [p.prova ? 'Prova gratuita' : null, p.pak ? 'Pak 11' : null, p.recupero ? 'Recupero' : null, p.presenza === 'annullato_da_iscritto' ? 'Ha avvisato che non viene' : null,
       p.certificato === 'scaduto' ? 'Certificato scaduto' : p.certificato === 'mancante' ? 'Certificato mancante' : null].filter(Boolean);
@@ -2131,7 +2156,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     b.addEventListener('click', () => { stato.set(p.id, stato.get(p.id) === 'presente' ? 'assente' : 'presente'); dip(); aggiorna(); });
     dip();
     return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, b), p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
-      p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, p.cellulare) : null);
+      p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, p.cellulare) : null, p.prova ? feedbackProva(p) : null);
   });
   const salva = scrivibile && g.iscritti.length ? h('button', { class: 'btn', type: 'button', onclick: async () => {
     salva.disabled = true;
@@ -2612,7 +2637,7 @@ const etichettaGruppo = (g) => `${GIORNI[g.giorno]} ${String(g.inizia).slice(0, 
 const daFareNuovi = (righe) => righe.filter((x) => x.stato === 'prova_richiesta' || x.stato === 'in_valutazione' || x.stato === 'ne_parliamo' || (x.stato === 'proposta_inviata' && x.ricevuta_path) || (x.stato === 'prova_fissata' && x.prova && x.prova.annullata)).length;
 
 async function adminNuovi(box) {
-  const [righe, gruppi, listino, amici] = await Promise.all([api.admin.nuovi(), api.admin.gruppi(), api.admin.listino(), api.admin.amiciPortati().catch((e) => { console.error(e); return {}; })]);
+  const [righe, gruppi, listino, amici, commenti] = await Promise.all([api.admin.nuovi(), api.admin.gruppi(), api.admin.listino(), api.admin.amiciPortati().catch((e) => { console.error(e); return {}; }), api.admin.commentiProve().catch((e) => { console.error(e); return {}; })]);
   const ricarica = () => adminNuovi(box).catch(errore);
   const fai = (b, azione, messaggio) => async () => { b.disabled = true; try { await azione(); toast(messaggio); await ricarica(); } catch (e) { errore(e); b.disabled = false; } };
   const corsi = [...new Set(listino.map((l) => l.prodotto_id))].filter((x) => /-(quadrimestre|stagione)$/.test(x)).sort();
@@ -2731,6 +2756,8 @@ async function adminNuovi(box) {
       x.prova && x.stato === 'prova_fissata' && !x.prova.annullata ? h('p', {}, h('b', { class: 'capo' }, `${giornoLungo(x.prova.giorno)} · ${x.prova.inizia}`), ` · ${[x.prova.campo, x.prova.coach ? `con ${x.prova.coach}` : null].filter(Boolean).join(' · ')}`) : null,
       x.prova && x.stato === 'prova_fissata' && x.prova.annullata ? h('p', { class: 'allerta' }, `La lezione della prova (${giornoBreve(x.prova.giorno)}) è stata annullata.`) : null,
       x.prova && x.stato === 'in_valutazione' ? h('p', { class: x.prova.presenza === 'assente' ? 'allerta' : 'muted' }, `Prova del ${giornoBreve(x.prova.giorno)}: ${x.prova.presenza === 'presente' ? 'presente' : x.prova.presenza === 'assente' ? 'assente' : 'presenze non ancora salvate'}`) : null,
+      x.iscritto_id && commenti[x.iscritto_id] && x.stato !== 'acquistata' ? h('div', { class: 'feedback-prova' }, h('p', {}, h('b', {}, `🔒 Feedback di ${commenti[x.iscritto_id].da || 'allenatore'}`), commenti[x.iscritto_id].giorno ? h('span', { class: 'muted' }, ` · prova del ${giornoBreve(String(commenti[x.iscritto_id].giorno).slice(0, 10))}`) : null), h('p', {}, commenti[x.iscritto_id].testo))
+        : x.stato === 'in_valutazione' ? h('p', { class: 'muted' }, 'Nessun feedback dell\'allenatore sulla prova.') : null,
       pr && x.stato !== 'acquistata' ? h('p', {}, h('b', {}, nomeCorso(pr.prodotto_id))) : null,
       pr && x.stato !== 'acquistata' ? h('p', { class: 'muted' }, `${pr.lezioni} lezioni dal ${data(pr.dal)} · corso ${euro(pr.prezzo)} + tessera ${euro(pr.tessera || 0)}`) : null,
       pr && x.stato !== 'acquistata' ? h('p', { class: pr.giorni >= 3 && !x.ricevuta_path ? 'allerta' : 'muted' }, pr.giorni >= 7 && !x.ricevuta_path ? `${fa}: secondo promemoria` : pr.giorni >= 3 && !x.ricevuta_path ? `${fa}: da richiamare` : fa) : null,
