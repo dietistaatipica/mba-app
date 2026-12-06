@@ -27,7 +27,7 @@ insert into collaboratori (nome, email, cosa_fa, coach_id)
 select case when c.cognome is null or lower(c.cognome) = lower(c.nome) then c.nome else c.nome || ' ' || c.cognome end, lower(c.email), 'Allenatore', c.id from coach c where c.attivo
 on conflict (coach_id) do update set email = coalesce(collaboratori.email, excluded.email);
 insert into collaboratori (nome, email, cosa_fa)
-select 'Lorena Nania', 'lorena@esempio.it', 'Social' where not exists (select 1 from collaboratori where lower(email) = 'lorena@esempio.it');
+select 'Lorena Nania', null, 'Social' where not exists (select 1 from collaboratori where lower(nome) like 'lorena%');  -- l'email si inserisce dalla sezione Squadra
 insert into collaboratori (nome, email, cosa_fa)
 select 'Virginia', null, 'Tornei, eventi e community' where not exists (select 1 from collaboratori where nome ilike 'virginia%');
 

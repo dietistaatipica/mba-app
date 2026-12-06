@@ -33,6 +33,7 @@ netlify.toml          Netlify pubblica la cartella app/
 
 - Mai mettere nel codice la chiave `service_role` di Supabase, le chiavi Stripe, Brevo, ASI o altre password: stanno solo nei "Secrets" di Supabase. In `config.js` va solo la chiave pubblica (anon).
 - Nessun dato personale di iscritti nel repository: niente elenchi di nomi, email, telefoni, codici fiscali, pagamenti. Gli import di dati si fanno con file tenuti fuori da qui.
+- **Il repository è pubblico** (serve perché Netlify pubblichi le modifiche di tutti). Quindi niente email o telefoni nemmeno della squadra (allenatori, Davis, Lorena): nei file SQL si cercano le persone per nome o si usano segnaposto (`…@esempio.it`).
 - Mai cancellare dati o tabelle senza che Davis lo chieda esplicitamente e confermi.
 - Il tesseramento ASI automatico resta **spento**. Nessun messaggio WhatsApp parte senza che Davis lo mandi.
 - I certificati medici sono dati sanitari: stanno nel bucket privato `certificati` e si aprono solo con link temporanei.
