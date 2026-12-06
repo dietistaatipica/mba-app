@@ -2,7 +2,7 @@
 -- 1) Il responsabile (o l'allenatore di quella lezione) aggiunge una persona solo per quel giorno, per esempio
 --    perché sono dispari. Non usa recuperi, non cambia il gruppo, si può togliere fino all'ultimo.
 -- 2) Il responsabile può aggiungere anche una persona nuova, in prova (nome, cognome, cellulare).
--- 3) Coda: se una lezione è piena, chi ha un recupero si mette in coda. Quando si libera un posto entra
+-- 3) Coda: se una lezione è piena, chi ha un recupero e il livello giusto si mette in coda; il responsabile può mettere in coda chiunque. Quando si libera un posto entra
 --    da solo il primo in coda (in ordine di tempo), a meno che il responsabile non abbia dato la priorità a qualcuno.
 -- Si può rieseguire senza danni.
 
@@ -94,8 +94,27 @@ create table if not exists coda_lezioni (
   chiusa_il timestamptz,
   unique (gruppo_id, giorno, iscritto_id)
 );
+-- Messo in coda dal responsabile: può entrare anche senza recupero e senza il livello (entra "solo per quel giorno").
+alter table coda_lezioni add column if not exists da_responsabile boolean not null default false;
 alter table coda_lezioni enable row level security;
 revoke all on coda_lezioni from anon, authenticated;
+
+-- L'iscritto ha il livello per questo gruppo? (stesso livello o più basso del suo; senza livello in scheda: no)
+create or replace function livello_ok(iscritto uuid, gruppo uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select g.livello <= i.livello from iscritti i, gruppi g where i.id = iscritto and g.id = gruppo), false)
+$$;
+
+-- La lezione si può ancora prenotare per questa persona? (non iniziata, non annullata, non chiusa, non è già dentro)
+create or replace function lezione_aperta_per(iscritto uuid, gruppo uuid, giorno_lezione date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select g.id is not null and extract(isodow from giorno_lezione)::int = g.giorno and inizio_lezione(giorno_lezione, g.inizia) > now()
+    and not exists (select 1 from chiusure where giorno = giorno_lezione)
+    and not exists (select 1 from lezioni l where l.gruppo_id = gruppo and l.giorno = giorno_lezione and l.stato = 'annullata')
+    and not exists (select 1 from gruppi_iscritti gi where gi.gruppo_id = gruppo and gi.iscritto_id = iscritto)
+    and not exists (select 1 from presenze p join lezioni l on l.id = p.lezione_id where l.gruppo_id = gruppo and l.giorno = giorno_lezione and p.iscritto_id = iscritto)
+  from (select 1) x left join gruppi g on g.id = gruppo and g.attivo
+$$;
 
 -- Da quale lezione saltata recupera questa persona in questo gruppo (null = non può).
 create or replace function recupero_valido_per(iscritto uuid, gruppo uuid, giorno_lezione date) returns uuid
@@ -109,6 +128,7 @@ begin
   if not exists (select 1 from blocchi b where giorno_lezione between b.inizia_il and b.finisce_il) then return null; end if;
   if exists (select 1 from lezioni l where l.gruppo_id = gruppo and l.giorno = giorno_lezione and l.stato = 'annullata') then return null; end if;
   if exists (select 1 from gruppi_iscritti gi where gi.gruppo_id = gruppo and gi.iscritto_id = iscritto) then return null; end if;
+  if not livello_ok(iscritto, gruppo) then return null; end if;
   if not exists (select 1 from abbonamenti a where a.iscritto_id = iscritto and oggi between a.dal and a.al and not a.sospeso) then return null; end if;
   if exists (select 1 from presenze p join lezioni l on l.id = p.lezione_id where l.gruppo_id = gruppo and l.giorno = giorno_lezione and p.iscritto_id = iscritto) then return null; end if;
   select r.lezione_id into da from recuperi_da_usare(iscritto, giorno_lezione) r where recupero_ammesso(r.formula, r.livello, g.formula, g.livello) limit 1;
@@ -125,21 +145,21 @@ begin
   select * into g from gruppi where id = c.gruppo_id;
   if not anche_se_pieno and posti_formula(g.formula, g.posti) - occupati(c.gruppo_id, c.giorno) <= 0 then return false; end if;
   da := recupero_valido_per(c.iscritto_id, c.gruppo_id, c.giorno);
-  if da is null then
+  if da is null and not (c.da_responsabile and lezione_aperta_per(c.iscritto_id, c.gruppo_id, c.giorno)) then
     update coda_lezioni set stato = 'scaduto', chiusa_il = now() where id = c.id;
     return false;
   end if;
   select id into blocco from blocchi b where c.giorno between b.inizia_il and b.finisce_il order by b.inizia_il limit 1;
   insert into lezioni (gruppo_id, giorno, blocco_id) values (c.gruppo_id, c.giorno, blocco)
   on conflict (gruppo_id, giorno) do update set blocco_id = coalesce(lezioni.blocco_id, excluded.blocco_id) returning id into lez;
-  insert into presenze (lezione_id, iscritto_id, stato, recupero, recupero_di) values (lez, c.iscritto_id, 'prenotato', true, da)
+  insert into presenze (lezione_id, iscritto_id, stato, recupero, recupero_di, extra) values (lez, c.iscritto_id, 'prenotato', true, da, da is null)
   on conflict (lezione_id, iscritto_id) do nothing;
   update coda_lezioni set stato = 'entrato', chiusa_il = now() where id = c.id;
   select utente_id into u from iscritti where id = c.iscritto_id;
   if u is not null then
     insert into notifiche (per_utente, titolo, testo)
     values (u, 'Sei entrato: si è liberato un posto', 'Si è liberato un posto e sei passato dalla coda alla lezione di ' || data_it(c.giorno) || ' alle ' || to_char(g.inizia, 'HH24:MI')
-      || ' (' || nome_gruppo(g.id) || '). Usa uno dei tuoi recuperi. Se non puoi più venire, annullalo dall''app prima che inizi.');
+      || ' (' || nome_gruppo(g.id) || ').' || case when da is not null then ' Usa uno dei tuoi recuperi. Se non puoi più venire, annullalo dall''app prima che inizi.' else ' Se non puoi più venire, avvisa la scuola.' end);
   end if;
   return true;
 end $$;
@@ -189,6 +209,7 @@ begin
   if io is null then raise exception 'Non trovo la tua scheda iscritto'; end if;
   select * into g from gruppi where id = gruppo and attivo;
   if g.id is null then raise exception 'Gruppo non trovato'; end if;
+  if not livello_ok(io, gruppo) then raise exception 'Questa lezione non è del tuo livello: puoi metterti in coda solo nel tuo livello o in uno più basso'; end if;
   if recupero_valido_per(io, gruppo, giorno_lezione) is null then raise exception 'Non hai un recupero che valga per questa lezione'; end if;
   if posti_formula(g.formula, g.posti) - occupati(gruppo, giorno_lezione) > 0 then raise exception 'C''è ancora posto: prenota direttamente il recupero'; end if;
   insert into coda_lezioni (gruppo_id, giorno, iscritto_id) values (gruppo, giorno_lezione, io)
@@ -241,9 +262,21 @@ language plpgsql stable security definer set search_path = public as $$
 begin
   if ruolo_corrente() is distinct from 'admin' and ruolo_corrente() is distinct from 'coach' then raise exception 'Solo allenatori e responsabile'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', q.id, 'iscritto_id', i.id, 'nome', i.nome, 'cognome', i.cognome, 'livello', i.livello,
-      'priorita', q.priorita, 'creata_il', q.creata_il) order by q.priorita desc, q.priorita_il nulls last, q.creata_il)
+      'priorita', q.priorita, 'creata_il', q.creata_il, 'da_responsabile', q.da_responsabile) order by q.priorita desc, q.priorita_il nulls last, q.creata_il)
     from coda_lezioni q join iscritti i on i.id = q.iscritto_id
     where q.gruppo_id = gruppo and q.giorno = giorno_lezione and q.stato = 'in_coda'), '[]'::jsonb);
+end $$;
+
+-- Il responsabile mette in coda chi vuole (anche senza recupero o di un altro livello).
+create or replace function metti_in_coda_per(iscritto uuid, gruppo uuid, giorno_lezione date) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if ruolo_corrente() is distinct from 'admin' then raise exception 'Solo il responsabile mette in coda altre persone'; end if;
+  if not lezione_aperta_per(iscritto, gruppo, giorno_lezione) then raise exception 'Non si può: la lezione è già iniziata o annullata, oppure la persona è già dentro'; end if;
+  insert into coda_lezioni (gruppo_id, giorno, iscritto_id, da_responsabile) values (gruppo, giorno_lezione, iscritto, true)
+  on conflict (gruppo_id, giorno, iscritto_id) do update set stato = 'in_coda', da_responsabile = true, chiusa_il = null,
+    creata_il = case when coda_lezioni.stato = 'in_coda' then coda_lezioni.creata_il else now() end;
+  perform riempi_dalla_coda(gruppo, giorno_lezione);
 end $$;
 
 -- Il responsabile dà (o toglie) la priorità a chi è in coda.
@@ -262,7 +295,7 @@ create or replace function fai_entrare_dalla_coda(riga uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if ruolo_corrente() is distinct from 'admin' then raise exception 'Solo il responsabile'; end if;
-  if not entra_dalla_coda(riga, true) then raise exception 'Non può entrare: non ha più un recupero valido per questa lezione'; end if;
+  if not entra_dalla_coda(riga, true) then raise exception 'Non può entrare: la lezione è iniziata o la persona non ha più un recupero valido'; end if;
 end $$;
 
 -- Le lezioni del giorno ora dicono anche chi è stato aggiunto solo per quel giorno ("extra").
@@ -323,7 +356,7 @@ declare f text;
 begin
   foreach f in array array['puo_gestire_lezione(uuid, date)', 'cerca_per_lezione(text)', 'aggiungi_per_un_giorno(uuid, uuid, date)', 'togli_per_un_giorno(uuid, uuid, date)',
                            'aggiungi_prova_per_un_giorno(text, text, text, uuid, date)', 'mettiti_in_coda(uuid, date)', 'esci_dalla_coda(uuid, date)', 'coda_per_me()',
-                           'coda_lezione(uuid, date)', 'priorita_coda(uuid, boolean)', 'fai_entrare_dalla_coda(uuid)'] loop
+                           'coda_lezione(uuid, date)', 'priorita_coda(uuid, boolean)', 'fai_entrare_dalla_coda(uuid)', 'metti_in_coda_per(uuid, uuid, date)'] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
@@ -333,3 +366,5 @@ end $$;
 revoke execute on function recupero_valido_per(uuid, uuid, date) from public, anon, authenticated;
 revoke execute on function entra_dalla_coda(uuid, boolean) from public, anon, authenticated;
 revoke execute on function riempi_dalla_coda(uuid, date) from public, anon, authenticated;
+revoke execute on function livello_ok(uuid, uuid) from public, anon, authenticated;
+revoke execute on function lezione_aperta_per(uuid, uuid, date) from public, anon, authenticated;

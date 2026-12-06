@@ -33,6 +33,7 @@ function apiVera() {
     async codaLezione(gruppo, giorno) { return ok(await sb.rpc('coda_lezione', { gruppo, giorno_lezione: giorno })) || []; },
     async prioritaCoda(riga, si) { ok(await sb.rpc('priorita_coda', { riga, si })); },
     async faiEntrareDallaCoda(riga) { ok(await sb.rpc('fai_entrare_dalla_coda', { riga })); },
+    async mettiInCodaPer(iscritto, gruppo, giorno) { ok(await sb.rpc('metti_in_coda_per', { iscritto, gruppo, giorno_lezione: giorno })); },
     async codaPerMe() { return ok(await sb.rpc('coda_per_me')) || { piene: [], mie: [] }; },
     async mettitiInCoda(gruppo, giorno) { return ok(await sb.rpc('mettiti_in_coda', { gruppo, giorno_lezione: giorno })); },
     async esciDallaCoda(gruppo, giorno) { ok(await sb.rpc('esci_dalla_coda', { gruppo, giorno_lezione: giorno })); },
@@ -426,6 +427,7 @@ function apiDemo() {
   const demoMieCode = [], demoCoda = [{ id: 'q1', gruppo: 'g2', giorno: giornoFeriale, iscritto_id: 'r-1', nome: 'Martina', cognome: 'Bassi', livello: 'game', priorita: false, t: 1 },
     { id: 'q2', gruppo: 'g2', giorno: giornoFeriale, iscritto_id: 'r-2', nome: 'Stefano', cognome: 'Orlandi', livello: 'game', priorita: false, t: 2 }];
   const demoOspiti = {}, demoChiRecupera = [{ id: 'r-1', nome: 'Martina', cognome: 'Bassi', livello: 'game', quanti: 1 }, { id: 'r-2', nome: 'Stefano', cognome: 'Orlandi', livello: 'game', quanti: 2 }];
+  const demoCercati = demoChiRecupera.concat([{ id: 'x1', nome: 'Sara', cognome: 'Bianchi', livello: 'game' }, { id: 'x2', nome: 'Luca', cognome: 'Conti', livello: 'skill' }]);
   const demoPresenze = {}, demoSalvate = {}, demoAvvisi = new Set(), demoRecuperi = [], demoAnnulli = {}, demoCompensi = {}, demoCert = { valido: '2026-11-10', attesa: false };
   let demoVoci = [{ id: 'v1', coach_id: 'c1', giorno: dataISO(new Date()), importo: 60, descrizione: 'Torneo di Halloween' }];
   const demoSquadra = [{ id: 'k1', nome: 'Davis', email: 'mutinabeachacademy@gmail.com', cosa_fa: 'Allenatore', allenatore: true, attivo: true, io: true, in_app: true, segreteria: false },
@@ -510,8 +512,8 @@ function apiDemo() {
     async annullaLezione(gruppo, giorno, motivo) { demoAnnulli[giorno + gruppo] = motivo; },
     async ripristinaLezione(gruppo, giorno) { delete demoAnnulli[giorno + gruppo]; },
     async chiHaRecuperi() { return demoChiRecupera.filter((x) => x.quanti > 0); },
-    async cercaPerLezione(testo) { const t = String(testo || '').toLowerCase(); return t.length < 2 ? [] : demoChiRecupera.concat([{ id: 'x1', nome: 'Sara', cognome: 'Bianchi', livello: 'game' }, { id: 'x2', nome: 'Luca', cognome: 'Conti', livello: 'skill' }]).filter((x) => `${x.cognome} ${x.nome}`.toLowerCase().includes(t)).slice(0, 12); },
-    async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { const x = (await this.cercaPerLezione('a')).concat(demoChiRecupera).find((y) => y.id === iscritto) || { id: iscritto, nome: 'Ospite', cognome: '' };
+    async cercaPerLezione(testo) { const t = String(testo || '').toLowerCase(); return t.length < 2 ? [] : demoCercati.filter((x) => `${x.cognome} ${x.nome}`.toLowerCase().includes(t)).slice(0, 12); },
+    async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { const x = demoCercati.find((y) => y.id === iscritto) || { id: iscritto, nome: 'Ospite', cognome: '' };
       const k = giorno + gruppo; demoOspiti[k] = (demoOspiti[k] || []).filter((y) => y.id !== iscritto).concat([{ id: x.id, nome: x.nome, cognome: x.cognome, livello: x.livello || null, cellulare: null, certificato: 'valido', presenza: 'prenotato', recupero: false, extra: true }]); },
     async togliPerUnGiorno(iscritto, gruppo, giorno) { const k = giorno + gruppo; demoOspiti[k] = (demoOspiti[k] || []).filter((y) => y.id !== iscritto); },
     async aggiungiProvaPerUnGiorno(nome, cognome, cellulare, gruppo, giorno) { if (!String(nome).trim() || !String(cognome).trim()) throw new Error('Scrivi nome e cognome'); const k = giorno + gruppo;
@@ -520,6 +522,8 @@ function apiDemo() {
     async prioritaCoda(riga, si) { const x = demoCoda.find((y) => y.id === riga); if (x) { x.priorita = si; x.t = Date.now(); } },
     async faiEntrareDallaCoda(riga) { const x = demoCoda.find((y) => y.id === riga); if (!x) return; demoCoda.splice(demoCoda.indexOf(x), 1); const k = x.giorno + x.gruppo;
       demoOspiti[k] = (demoOspiti[k] || []).concat([{ id: x.iscritto_id, nome: x.nome, cognome: x.cognome, livello: x.livello, cellulare: null, certificato: 'valido', presenza: 'prenotato', recupero: true }]); },
+    async mettiInCodaPer(iscritto, gruppo, giorno) { const x = demoCercati.find((y) => y.id === iscritto) || { nome: 'Ospite', cognome: '' };
+      demoCoda.push({ id: 'q' + Date.now(), gruppo, giorno, iscritto_id: iscritto, nome: x.nome, cognome: x.cognome, livello: x.livello || null, priorita: false, da_responsabile: true, t: Date.now() }); },
     async codaPerMe() { const g = sposta(dataISO(new Date()), 3); return { mie: demoMieCode.map((x) => ({ ...x, posizione: 1 })), piene: demoMieCode.some((x) => x.giorno === g) ? [] : [{ gruppo_id: 'g2', giorno: g, inizia: '20:00', finisce: '21:30', sede_id: 'modena', campo: 'Campo 2', coach: 'Biga', formula: 'standard', livello: 'game', in_coda: 1 }] }; },
     async mettitiInCoda(gruppo, giorno) { demoMieCode.push({ gruppo_id: gruppo, giorno, inizia: '20:00', finisce: '21:30', sede_id: 'modena', formula: 'standard', livello: 'game' }); return 1; },
     async esciDallaCoda(gruppo, giorno) { const k = demoMieCode.findIndex((x) => x.gruppo_id === gruppo && x.giorno === giorno); if (k >= 0) demoMieCode.splice(k, 1); },
@@ -2210,7 +2214,10 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
           const b = h('button', { class: 'link', type: 'button' }, 'Aggiungi');
           b.addEventListener('click', async () => { b.disabled = true;
             try { await api.aggiungiPerUnGiorno(x.id, g.gruppo_id, giorno); toast(`${x.nome} ${x.cognome} aggiunto solo per ${giornoBreve(giorno)}.`); await dopo(); } catch (e) { errore(e); b.disabled = false; } });
-          return h('div', { class: 'row' }, h('span', { class: 'chi' }, h('span', {}, `${x.cognome} ${x.nome}`), targaLivello(x.livello)), b);
+          const inCoda = lezioniDaResponsabile ? h('button', { class: 'link', type: 'button' }, 'Metti in coda') : null;
+          if (inCoda) inCoda.addEventListener('click', async () => { inCoda.disabled = true;
+            try { await api.mettiInCodaPer(x.id, g.gruppo_id, giorno); toast(`${x.nome} ${x.cognome} è in coda: entra appena si libera un posto.`); await dopo(); } catch (e) { errore(e); inCoda.disabled = false; } });
+          return h('div', { class: 'row' }, h('span', { class: 'chi' }, h('span', {}, `${x.cognome} ${x.nome}`), targaLivello(x.livello)), h('span', { class: 'row' }, b, inCoda));
         })), ...(lista.length ? [] : [h('p', { class: 'muted' }, 'Nessuno con questo nome.')]));
       }, 300); });
       const nuova = lezioniDaResponsabile ? (() => {
@@ -2229,6 +2236,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
         return z;
       })() : null;
       zona.replaceChildren(h('p', { class: 'muted' }, 'Solo per questa lezione (es. per non essere dispari): non usa recuperi e non cambia il gruppo. Si può togliere fino all\'ultimo.'),
+        lezioniDaResponsabile ? h('p', { class: 'muted' }, '"Metti in coda": entra da sola appena si libera un posto. Puoi mettere chi vuoi, anche di un altro livello.') : null,
         cerca, esiti, nuova, h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(apri) }, 'Chiudi'));
       cerca.focus();
     });
@@ -2251,7 +2259,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
             en.addEventListener('click', async () => { en.disabled = true; try { await api.faiEntrareDallaCoda(x.id); toast(`${x.nome} ${x.cognome} è dentro (usa un suo recupero).`); await dopo(); } catch (e) { errore(e); en.disabled = false; } });
             az.push(h('div', { class: 'row' }, pr, en));
           }
-          return h('div', { class: 'riga' }, h('span', { class: 'chi' }, h('b', {}, `${k + 1}. ${x.cognome} ${x.nome}`), x.priorita ? h('span', { class: 'targa mini' }, '★ Priorità') : null, targaLivello(x.livello)), ...az);
+          return h('div', { class: 'riga' }, h('span', { class: 'chi' }, h('b', {}, `${k + 1}. ${x.cognome} ${x.nome}`), x.priorita ? h('span', { class: 'targa mini' }, '★ Priorità') : null, x.da_responsabile ? h('span', { class: 'targa mini vuota' }, 'Messo dal responsabile') : null, targaLivello(x.livello)), ...az);
         })));
     };
     carica();
