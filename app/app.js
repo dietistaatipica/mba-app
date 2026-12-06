@@ -489,7 +489,7 @@ function apiDemo() {
     async usaCodiceAmico() { return 'Sara'; },
     async miaTessera() { return ruolo === 'nuovo' ? null : { nome: 'Sara', cognome: 'Bianchi', codice_fiscale: 'BNCSRA95A41F257X', nato_il: '1995-01-01', luogo_nascita: 'Modena', numero: '1234567', stagione: '2026/27', emessa_il: '2026-09-21', valida_fino: '2027-08-31', tipo: 'B', qualifica: 'Atleta', disciplina: 'Beach volley', settore: 'Settore Beach Volley', societa: 'Mutina Beach Academy SSDaRL', codice_affiliato: 'EMI-MO0283' }; },
     async mioCertificato() { return { valido_fino_al: ruolo === 'nuovo' ? null : demoCert.valido, in_verifica: demoCert.attesa, da_rifare: null }; },
-    async caricaCertificato() { demoCert.attesa = true; },
+    async caricaCertificato(_f, _t, scadenza) { demoCert.attesa = true; if (scadenza) demoCert.valido = scadenza; },
     async annullaLezione(gruppo, giorno, motivo) { demoAnnulli[giorno + gruppo] = motivo; },
     async ripristinaLezione(gruppo, giorno) { delete demoAnnulli[giorno + gruppo]; },
     async chiHaRecuperi() { return demoChiRecupera.filter((x) => x.quanti > 0); },
@@ -933,7 +933,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '56 del 6 dicembre';
+const VERSIONE = '57 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2018,7 +2018,7 @@ async function adminIscritti(box) {
           vedi.replaceWith(h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener' }, 'Apri il file (link valido 2 minuti)')); } catch (e) { errore(e); vedi.disabled = false; } });
       const scade = h('input', { type: 'date', value: x.scade_dichiarata || '' });
       const tipo = h('select', {}, h('option', { value: 'non_agonistico', selected: x.tipo !== 'agonistico' }, 'Non agonistico'), h('option', { value: 'agonistico', selected: x.tipo === 'agonistico' }, 'Agonistico'));
-      const va = h('button', { class: 'btn', type: 'button' }, 'È valido, conferma');
+      const va = h('button', { class: 'btn', type: 'button' }, 'Controllato, è a posto');
       va.addEventListener('click', async () => { if (!scade.value) { toast('Scrivi la scadenza che leggi sul certificato.'); return; } va.disabled = true;
         try { await api.admin.verificaCertificato(x.id, scade.value, tipo.value); toast(`${x.cognome} ${x.nome}: certificato confermato.`); await adminIscritti(box); } catch (e) { errore(e); va.disabled = false; } });
       const no = h('button', { class: 'link', type: 'button', onclick: () => {
@@ -2060,7 +2060,7 @@ async function adminIscritti(box) {
     } catch (e) { errore(e); apriTaglie.disabled = false; } });
   zonaTaglie.append(apriTaglie);
   const schedaTaglie = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TAGLIE E CLUB SERIES'), h('p', { class: 'muted' }, 'Le indicano gli iscritti dal loro profilo.'), zonaTaglie);
-  box.replaceChildren(...[attesa.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATI DA VERIFICARE'), h('p', { class: 'muted' }, 'Ogni apertura di un certificato viene registrata.'), h('div', { class: 'lista' }, ...attesa.map(rigaCert))) : null,
+  box.replaceChildren(...[attesa.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATI DA CONTROLLARE'), h('p', { class: 'muted' }, 'Valgono già con la data scritta dall\'iscritto: controllali quando puoi. Se la data è sbagliata la correggi, se il certificato non va bene lo rimandi. Ogni apertura di un certificato viene registrata.'), h('div', { class: 'lista' }, ...attesa.map(rigaCert))) : null,
     h('button', { class: 'btn vuoto', type: 'button', onclick: () => apriScheda(null) }, 'Aggiungi una persona'), schedaExportClienti(), schedaPakTutti, schedaTaglie,
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'ISCRITTI E LIVELLI'), conta,
     scelta({ tutti: 'Tutti', senza: 'Senza livello' }, filtro, (k) => { filtro = k; dipingi(); }, 'Quali vedere'),
@@ -4003,7 +4003,7 @@ function schedaCertificato(c, ricarica) {
       if (!scade.value) { toast('Scrivi la data di scadenza che leggi sul certificato.'); return; }
       if (!letta.checked) { toast('Per inviarlo serve confermare l\'informativa.'); return; }
       invia.disabled = true; invia.textContent = 'Invio in corso…';
-      try { await api.caricaCertificato(f, tipo, scade.value); toast('Certificato inviato. Lo controlliamo e ti avvisiamo qui.'); await ricarica(); }
+      try { await api.caricaCertificato(f, tipo, scade.value); toast('Certificato inviato: vale da subito con la data che hai scritto.'); await ricarica(); }
       catch (e) { errore(e); invia.disabled = false; invia.textContent = 'Invia il certificato'; }
     } }, 'Invia il certificato');
     zona.replaceChildren(campo('Foto o PDF del certificato', file), scelta({ non_agonistico: 'Non agonistico', agonistico: 'Agonistico' }, tipo, (k) => { tipo = k; }, 'Tipo di certificato'),
@@ -4015,7 +4015,7 @@ function schedaCertificato(c, ricarica) {
   return h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATO MEDICO'),
     valido ? h('p', { class: 'ok' }, `Valido fino al ${data(c.valido_fino_al)}.`)
       : h('p', { class: 'allerta' }, c.valido_fino_al ? `Scaduto il ${data(c.valido_fino_al)}.` : 'Non abbiamo un tuo certificato valido.'),
-    c.in_verifica ? h('p', { class: 'muted' }, 'Ne hai inviato uno: lo stiamo controllando.') : null,
+    c.in_verifica ? h('p', { class: 'muted' }, 'Vale con la data che hai scritto. Il responsabile può controllarlo: se qualcosa non va, te lo dice qui.') : null,
     c.da_rifare ? h('p', { class: 'allerta' }, `Quello che hai inviato non va bene: ${c.da_rifare}`) : null, zona);
 }
 
