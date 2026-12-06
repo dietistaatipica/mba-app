@@ -17,15 +17,18 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 72). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 73). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
 1. Lavora su un **branch nuovo** e apri una **pull request**: Netlify crea un'anteprima con un link. Dai il link a Davis, che la prova dal telefono.
 2. Quando Davis approva e la pull request entra in `main`, Netlify mette online l'app da solo.
-3. Se la modifica ha anche un **file SQL**, il file va comunque salvato in `supabase/sql/` con il numero successivo. Poi:
-   - se Supabase è collegato a Claude: spiega a Davis in parole semplici cosa cambia nel database e **aspetta il suo "ok" esplicito** prima di eseguirlo. Esegui solo quel file, **prima** che la modifica all'app entri in `main`, e controlla che sia andato a buon fine;
-   - se Supabase non è collegato: dillo chiaramente a Davis, che lo copia e incolla nell'SQL Editor di Supabase **prima** di approvare la modifica all'app.
+3. Se la modifica ha anche un **file SQL** (nuovo, in `supabase/sql/` con il numero successivo): **si esegue da solo su Supabase appena Davis approva** e la modifica entra in `main` (GitHub Action "SQL su Supabase", `.github/workflows/sql-supabase.yml`, con il secret `SUPABASE_DB_URL`). Quindi:
+   - spiega a Davis nella pull request, in parole semplici, cosa cambia nel database: approvare = eseguire;
+   - il file deve funzionare anche se l'app nuova non è ancora online e potersi rieseguire senza danni;
+   - non modificare mai un file SQL già entrato in `main` (si esegue solo quando viene aggiunto): per correggere, fai un file nuovo;
+   - dopo l'approvazione controlla in GitHub → Actions che "SQL su Supabase" sia verde. Se è rosso, avvisa Davis e correggi con un nuovo file;
+   - i file con dati personali restano fuori dal repository e si incollano a mano nell'SQL Editor.
 4. Le **funzioni Supabase** (`supabase/functions/…`): se Supabase è collegato, aggiornale tu dopo l'"ok" di Davis; altrimenti si aggiornano a mano dal pannello di Supabase. Dopo ogni aggiornamento, "Verify JWT" deve restare **spento** (OFF).
 5. Senza l'"ok" di Davis non si esegue nulla sul database, nemmeno una piccola correzione. Leggere il database per capire com'è fatto, invece, si può sempre.
 
@@ -57,6 +60,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `oggi_tocca_a_te()` raccoglie tutto quello che aspetta il responsabile; `giro_del_mattino()` parte alle 6:30 UTC (pg_cron `mba-mattino`) e manda le email.
 - `collaboratori` = la squadra (allenatori + altri), gestita dalla sezione "Squadra".
 - Richieste tornei FIPAV (SQL 69): gli iscritti chiedono dal calendario l'iscrizione alle tappe del "Campionato Italiano per società" (solo quelle: `torneo_richiedibile()`); il responsabile le vede raggruppate per torneo nella sezione FIPAV (`richieste_tornei_elenco()`, `gestisci_richiesta_torneo()`).
+- Feedback sulle prove (SQL 72): sotto chi fa la prova gratuita l'allenatore scrive un commento (`commenta_prova`) che vede solo il responsabile, nella sezione Nuovi (`commenti_prove`). La tabella `commenti_prova` non è leggibile dagli iscritti.
 - Presenze mancanti (SQL 66): `lezioni_senza_presenze()` trova le lezioni passate (ultimi 7 giorni, dal 7/12/2026) senza presenze salvate; `manda_promemoria_presenze()` (pg_cron `mba-presenze`, 7:00 UTC) manda l'email all'allenatore; nell'app un riquadro rosso in cima all'area allenatore (e in "Oggi" del responsabile) le elenca.
 - Storico 21 set – 6 dic 2026 portato da APPpalestre (SQL 64 + 65 fuori repo): le disdette con `recupero_chiuso` non danno recuperi.
 
