@@ -83,7 +83,7 @@ insert into trello_persone select 'DAVIS', (select id from collaboratori where a
 insert into trello_persone select 'BIGA', (select id from collaboratori where attivo and coach_id in (select id from coach where nome ilike 'biga%' or cognome ilike 'bigarelli%') limit 1);
 insert into trello_persone select 'CLAUDIO', (select id from collaboratori where attivo and coach_id in (select id from coach where nome ilike 'claudio%' or cognome ilike 'rocco%') limit 1);
 insert into trello_persone select 'MAX', (select id from collaboratori where attivo and coach_id in (select id from coach where nome ilike 'max%' or cognome ilike 'guerra%') limit 1);
-insert into trello_persone select 'LORENA', (select id from collaboratori where attivo and lower(email) = 'lorena@esempio.it' limit 1);
+insert into trello_persone select 'LORENA', (select id from collaboratori where attivo and lower(nome) like 'lorena%' limit 1);
 
 insert into compiti (chiave, titolo, nota, scade_il, etichetta, assegnato_a, coinvolti, creato_da)
 select t.chiave, t.titolo, t.nota, t.scade_il, t.etichetta,

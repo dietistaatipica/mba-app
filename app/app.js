@@ -137,6 +137,9 @@ function apiVera() {
     async pagaRata(rata, metodo) { return this.chiediPagamento({ tipo: 'rata', rata, metodo }); },
     async premi() { return ok(await sb.rpc('miei_crediti')); },
     async calendario() { return ok(await sb.rpc('calendario_tornei')); },
+    async mieRichiesteTornei() { return ok(await sb.rpc('mie_richieste_tornei')) || []; },
+    async richiediTorneo(codice, compagno, nota) { return ok(await sb.rpc('richiedi_torneo', { codice_dato: codice, compagno_dato: compagno || null, nota_data: nota || null })); },
+    async annullaRichiestaTorneo(id) { ok(await sb.rpc('annulla_richiesta_torneo', { richiesta: id })); },
     async eventiPubblici() { return ok(await sb.rpc('eventi_pubblici')) || []; },
     async bacheca() { const r = ok(await sb.rpc('bacheca_leggi')) || { post: [] }; const post = r.post || [];
       if (post.length) { const firme = ok(await sb.storage.from('bacheca').createSignedUrls(post.map((x) => x.percorso), 3600)) || []; post.forEach((x, k) => { x.url = firme[k] && firme[k].signedUrl; }); }
@@ -249,6 +252,8 @@ function apiVera() {
         const { data, error } = await sb.functions.invoke('rimborsa', { body: { tipo: 'fipav', id, motivo: motivo || null } });
         if (error) { let m = error.message; try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (_e) { /* niente dettagli */ } throw new Error(m); }
         if (data && data.error) throw new Error(data.error); return data; },
+      async richiesteTornei() { return ok(await sb.rpc('richieste_tornei_elenco')) || []; },
+      async gestisciRichiestaTorneo(id, stato, messaggio) { ok(await sb.rpc('gestisci_richiesta_torneo', { richiesta: id, nuovo_stato: stato, messaggio: messaggio || null })); },
       async gestisciFipav(id, modifica) { ok(await sb.from('richieste_fipav').update({ ...modifica, gestita_il: new Date().toISOString() }).eq('id', id)); },
       async iscritti() { return ok(await sb.from('iscritti').select('id,nome,cognome,sede_id,livello').eq('attivo', true).order('cognome').order('nome')); },
       async assegnaLivello(id, livello) { ok(await sb.from('iscritti').update({ livello }).eq('id', id)); },
@@ -366,6 +371,11 @@ function apiVera() {
 }
 
 function apiDemo() {
+  const gDemo = (n) => dataISO(new Date(Date.now() + n * 864e5));
+  let demoRichTornei = [
+    { id: 'rt1', codice: 'f18F', torneo: 'Campionato Italiano per società Bronze', genere: 'F', dal: gDemo(18), citta: 'Modena', compagno: 'Chiara Riva', nota: null, stato: 'nuova', nome: 'Giulia', cognome: 'Bassi', matricola: '204511', fipav_scade_il: '2027-06-30', cert_agonistico: '2027-05-02', creata_il: new Date(Date.now() - 864e5).toISOString() },
+    { id: 'rt2', codice: 'f18F', torneo: 'Campionato Italiano per società Bronze', genere: 'F', dal: gDemo(18), citta: 'Modena', compagno: 'Giulia Bassi', nota: 'Se possibile nello stesso girone', stato: 'nuova', nome: 'Chiara', cognome: 'Riva', matricola: null, fipav_scade_il: null, cert_agonistico: '2026-11-30', creata_il: new Date(Date.now() - 5 * 36e5).toISOString() },
+    { id: 'rt3', codice: 'f45M', torneo: 'Campionato Italiano per società Silver', genere: 'M', dal: gDemo(45), citta: 'Mantova', compagno: null, nota: 'Cerco compagno', stato: 'iscritta', nome: 'Luca', cognome: 'Neri', matricola: '198877', fipav_scade_il: '2027-06-30', cert_agonistico: '2027-01-20', creata_il: new Date(Date.now() - 3 * 864e5).toISOString() }];
   let dentro = false, pagato = false, fipav = null, ruolo = 'iscritto', demoNuovo = null; const demoPak = new Set(); const demoProfilo = { taglia: null, club: null };
   const demoFoto = (colore, scritta) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${colore}"/><circle cx="310" cy="70" r="34" fill="#fff" opacity=".7"/><text x="200" y="165" font-family="Arial" font-size="24" font-weight="bold" text-anchor="middle" fill="#343755">${scritta}</text></svg>`);
   const dp = (id, a, b, pa, pb) => ({ id, turno: 1, a, b, punti_a: pa, punti_b: pb });
@@ -620,6 +630,12 @@ function apiDemo() {
     async pianoRate(_a, metodo) { return pianoDemo(275, metodo); },
     async mieRate() { return ruolo === 'pak' ? [] : demoRate; },
     async pagaRata(id) { demoRate = demoRate.filter((r) => r.id !== id); return null; },
+    async mieRichiesteTornei() { return demoRichTornei.filter((r) => r.mia); },
+    async richiediTorneo(codice, compagno, nota) { const t = (await this.calendario()).tornei.find((x) => x.codice === codice);
+      if (demoRichTornei.some((r) => r.mia && r.codice === codice && r.stato !== 'annullata' && r.stato !== 'rifiutata')) throw new Error('Hai già chiesto l\'iscrizione a questo torneo');
+      demoRichTornei = demoRichTornei.filter((r) => !(r.mia && r.codice === codice));
+      demoRichTornei.push({ id: 'rt' + Date.now(), mia: true, codice, torneo: t.tipologia, genere: t.genere, dal: t.dal, citta: t.citta, compagno: compagno || null, nota: nota || null, stato: 'nuova', nome: 'Marta', cognome: 'Ferri', matricola: '123456', fipav_scade_il: '2027-06-30', cert_agonistico: '2027-03-10', creata_il: new Date().toISOString() }); return 'ok'; },
+    async annullaRichiestaTorneo(id) { demoRichTornei = demoRichTornei.map((r) => r.id === id ? { ...r, stato: 'annullata' } : r); },
     async calendario() { const g = (n) => dataISO(new Date(Date.now() + n * 864e5)); const f = (n, tip, gen, reg, prov, cit, club) => ({ ente: 'fipav', codice: 'f' + n + gen, nome: tip, tipologia: tip, genere: gen, regione: reg, provincia: prov, citta: cit, sede: club, dal: g(n), al: g(n), montepremi: 0, al_coperto: true, link: 'https://www.federvolley.it/campionati/beach-volley/eventi' });
       const a = (n, nome, liv, gen, reg, cit, isc, max, premio) => ({ ente: 'aibvc', codice: 'a' + n + gen, nome, tipologia: 'AIBVC Tour ' + liv, genere: gen, regione: reg, citta: cit, sede: nome, dal: g(n), al: g(n), scadenza_iscrizioni: new Date(Date.now() + (n - 2) * 864e5).toISOString(), quota: liv === 'L1' ? 50 : 40, montepremi: premio || 0, coppie_iscritte: isc, coppie_max: max, stato: 'registration_open', link: 'https://aibvc.app/tournaments' });
       return { tornei: [a(4, 'Palabvu', 'L2', 'M', 'Emilia Romagna', 'Cesenatico', 11, 16), a(6, 'BHC Arena - Interporto', 'L2', 'F', 'Emilia Romagna', 'Bentivoglio', 6, 12), a(6, 'BHC Arena - Interporto', 'L2', 'M', 'Emilia Romagna', 'Bentivoglio', 4, 20), a(11, 'Beach Paradise', 'L1', 'F', 'Toscana', 'Viareggio', 1, 16, 300),
@@ -769,6 +785,8 @@ function apiDemo() {
         async fipav() { return rich; },
         async ricevuta() { return null; },
         async gestisciFipav(id, m) { rich = rich.map((x) => x.id === id ? { ...x, ...m } : x); },
+        async richiesteTornei() { return demoRichTornei.filter((r) => r.stato !== 'annullata').sort((x, y) => String(x.dal).localeCompare(String(y.dal))); },
+        async gestisciRichiestaTorneo(id, stato, messaggio) { demoRichTornei = demoRichTornei.map((r) => r.id === id ? { ...r, stato, risposta: messaggio || null } : r); },
         async rimborsa(id) { rich = rich.filter((x) => x.id !== id); return { ok: true }; },
         async iscritti() { return persone; },
         async assegnaLivello(id, livello) { persone = persone.map((p) => p.id === id ? { ...p, livello } : p); },
@@ -915,7 +933,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '55 del 6 dicembre';
+const VERSIONE = '56 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -1300,7 +1318,7 @@ async function vistaCasa(daIscritto = false) {
     mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, `Ciao ${io.nome}`),
       SEDI[io.sede_id] ? h('p', { class: 'sub' }, SEDI[io.sede_id]) : null), avviso(), schedaChiusure(), ...allenamenti, schedaPak(pak, () => vistaCasa(daIscritto), offerta), schede, schedaRate(rate, () => vistaCasa(daIscritto)),
       schedaTesseraAsi(tesseraAsi), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null,
-      schedaDiretta(), schedaCertificato(cert, () => vistaCasa(daIscritto)), ...schedeEventi(eventi, io, () => vistaCasa(daIscritto)), schedaRisultati(), schedaCalendario(false), schedaCercaSocio(), schedaBacheca(false), schedaSocial(), schedaNotifiche(), linkFaq(),
+      schedaDiretta(), schedaCertificato(cert, () => vistaCasa(daIscritto)), ...schedeEventi(eventi, io, () => vistaCasa(daIscritto)), schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), schedaBacheca(false), schedaSocial(), schedaNotifiche(), linkFaq(),
       evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
         h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
       schedaPremi(premi, () => vistaCasa(daIscritto)), schedaPortaAmico(amicoK),
@@ -1649,8 +1667,9 @@ async function adminPromoEarly(box) {
 }
 
 async function adminFipav(box) {
-  const sopra = h('div'), sotto = h('div');
-  box.replaceChildren(sopra, sotto);
+  const tornei = h('div'), sopra = h('div'), sotto = h('div');
+  box.replaceChildren(tornei, sopra, sotto);
+  await schedaRichiesteTornei(tornei);
   await adminFipavSolo(sopra);
   await schedaAsi(sotto);
 }
@@ -1716,6 +1735,58 @@ async function schedaAsi(zona) {
     campo('Tipo di tessera', tipo), campo('Qualifica', qualifica), scelta({ no: 'Creazione spenta', si: 'Creazione accesa' }, accesa ? 'si' : 'no', (k) => { accesa = k === 'si'; }, 'Creazione delle tessere'), salva,
     s.registro && s.registro.length ? h('p', { class: 'hand' }, 'ULTIME OPERAZIONI') : null,
     s.registro && s.registro.length ? h('div', { class: 'lista' }, ...s.registro.map((r) => h('p', { class: 'muted' }, `${dataOra(r.quando)} · ${r.azione}${r.persona ? ` · ${r.persona}` : ''} · ${r.esito}${r.codice_tessera ? ` · ${r.codice_tessera}` : ''}${r.dettaglio ? ` · ${r.dettaglio}` : ''}`))) : null));
+}
+
+// Richieste di iscrizione ai tornei FIPAV del Campionato per società: arrivano tutte qui, raggruppate per torneo.
+const STATI_RICH_TORNEO = { nuova: 'Da iscrivere', iscritta: 'Iscritto ✓', rifiutata: 'Non possibile' };
+async function schedaRichiesteTornei(box) {
+  let tutte = [];
+  try { tutte = await api.admin.richiesteTornei(); } catch (e) { console.error(e); box.replaceChildren(); return; }
+  const oggi = new Date(new Date().toDateString());
+  const nuove = tutte.filter((r) => r.stato === 'nuova').length;
+  let solo = nuove ? 'nuove' : 'tutte';
+  const lista = h('div', {});
+  const persona = (r) => {
+    const chi = `${r.cognome} ${r.nome}`;
+    const tessera = r.matricola ? `Matricola FIPAV ${r.matricola}${r.fipav_scade_il && new Date(r.fipav_scade_il) < oggi ? ' (tessera scaduta)' : ''}` : 'Senza tessera FIPAV';
+    const certOk = r.cert_agonistico && new Date(r.cert_agonistico) >= oggi;
+    const avvisi = [!r.matricola || (r.fipav_scade_il && new Date(r.fipav_scade_il) < oggi) ? 'manca tessera FIPAV' : null, !certOk ? (r.cert_agonistico ? `certificato agonistico scaduto il ${data(r.cert_agonistico)}` : 'nessun certificato agonistico') : null].filter(Boolean);
+    const msg = h('input', { type: 'text', maxlength: 300, placeholder: 'Messaggio per l\'iscritto (facoltativo)' });
+    const azione = (stato, testo, classe) => {
+      const b = h('button', { class: classe, type: 'button' }, testo);
+      b.addEventListener('click', async () => { b.disabled = true;
+        try { await api.admin.gestisciRichiestaTorneo(r.id, stato, msg.value.trim()); toast(stato === 'iscritta' ? `${chi}: segnato come iscritto. Gli arriva un avviso.` : stato === 'rifiutata' ? `${chi}: avvisato che non è possibile.` : 'Rimessa da iscrivere.'); await schedaRichiesteTornei(box); }
+        catch (e) { errore(e); b.disabled = false; } });
+      return b;
+    };
+    const bottoni = r.stato === 'nuova' ? [msg, h('div', { class: 'row' }, azione('iscritta', 'Iscritto ✓', 'btn piccolo'), azione('rifiutata', 'Non possibile', 'btn vuoto piccolo'))]
+      : [r.risposta ? h('p', { class: 'muted' }, `Risposta: ${r.risposta}`) : null, azione('nuova', 'Rimetti da iscrivere', 'link')];
+    return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, chi), h('span', { class: 'targa mini' + (r.stato === 'nuova' ? '' : ' vuota') }, STATI_RICH_TORNEO[r.stato] || r.stato)),
+      h('p', {}, r.compagno ? `Con ${r.compagno}` : 'Compagno non indicato'), r.nota ? h('p', { class: 'muted' }, `Nota: ${r.nota}`) : null,
+      h('p', { class: 'muted' }, [tessera, certOk ? `certificato agonistico fino al ${data(r.cert_agonistico)}` : null, r.cellulare ? `tel. ${r.cellulare}` : null].filter(Boolean).join(' · ')),
+      avvisi.length ? h('p', { class: 'allerta' }, `Attenzione: ${avvisi.join(', ')}.`) : null, ...bottoni.filter(Boolean));
+  };
+  const dipingi = () => {
+    const scelte = tutte.filter((r) => solo === 'tutte' || r.stato === 'nuova');
+    const gruppi = new Map();
+    for (const r of scelte) { if (!gruppi.has(r.codice)) gruppi.set(r.codice, []); gruppi.get(r.codice).push(r); }
+    if (!gruppi.size) { lista.replaceChildren(h('p', { class: 'muted' }, solo === 'nuove' ? 'Nessuna richiesta da gestire.' : 'Nessuna richiesta per i prossimi tornei.')); return; }
+    lista.replaceChildren(...[...gruppi.values()].map((rr) => {
+      const t = rr[0];
+      const testo = [`${t.torneo} ${GENERI[t.genere] || ''} · ${giornoLungo(String(t.dal).slice(0, 10))}${t.citta ? ' · ' + t.citta : ''}`,
+        ...rr.map((r) => `- ${r.cognome} ${r.nome}${r.matricola ? ' (matr. ' + r.matricola + ')' : ''}${r.compagno ? ' con ' + r.compagno : ''}${r.nota ? ' — ' + r.nota : ''}`)].join('\n');
+      const copia = h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: async () => {
+        try { await navigator.clipboard.writeText(testo); toast('Elenco copiato.'); } catch (e) { console.error(e); toast('Copia non riuscita su questo telefono.'); } } }, 'Copia l\'elenco');
+      return h('div', { class: 'gruppo-torneo' }, h('p', {}, h('b', {}, t.torneo), ` · ${GENERI[t.genere] || ''}`),
+        h('p', { class: 'muted' }, [giornoLungo(String(t.dal).slice(0, 10)), t.citta, t.scadenza_iscrizioni ? `iscrizioni fino al ${dataOra(t.scadenza_iscrizioni)}` : null].filter(Boolean).join(' · ')),
+        h('p', {}, `${rr.length} ${rr.length === 1 ? 'richiesta' : 'richieste'}`), ...rr.map(persona),
+        h('div', { class: 'row' }, copia, /^https:\/\//.test(t.link || '') ? h('a', { class: 'link', href: t.link, target: '_blank', rel: 'noopener' }, 'Apri su federvolley.it') : null));
+    }));
+  };
+  dipingi();
+  box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'RICHIESTE TORNEI FIPAV'),
+    h('p', { class: 'muted' }, 'Gli iscritti chiedono dall\'app di essere iscritti alle tappe del Campionato Italiano per società. Qui le trovi tutte insieme, divise per torneo: iscrivili sul portale FIPAV e poi premi «Iscritto ✓» (gli arriva un avviso).'),
+    scelta({ nuove: `Da iscrivere (${nuove})`, tutte: 'Tutte' }, solo, (k) => { solo = k; dipingi(); }, 'Quali richieste'), lista));
 }
 
 async function adminFipavSolo(box) {
@@ -3457,15 +3528,51 @@ function schedaNotifiche() {
 
 // Calendario dei tornei FIPAV e AIBVC: l'app lo legge ogni giorno dai due siti ufficiali.
 const ENTI = { fipav: 'FIPAV', aibvc: 'AIBVC' }, GENERI = { M: 'Maschile', F: 'Femminile', X: 'Misto' };
-function schedaCalendario(daResponsabile) {
+const RICHIEDIBILE = (x) => x && x.ente === 'fipav' && /^Campionato Italiano per societ/i.test(x.tipologia || '');
+function schedaCalendario(daResponsabile, possoChiedere = false) {
   const corpo = h('div', {});
   const apri = h('button', { class: 'btn vuoto', type: 'button' }, 'Vedi i tornei');
-  corpo.append(h('p', { class: 'muted' }, 'Tutti i tornei in programma, aggiornati ogni giorno dai siti ufficiali. L\'iscrizione si fa sul sito dell\'ente.'), apri);
+  corpo.append(h('p', { class: 'muted' }, possoChiedere ? 'Tutti i tornei in programma, aggiornati ogni giorno dai siti ufficiali. Per le tappe FIPAV del Campionato Italiano per società puoi chiedere alla scuola di iscriverti direttamente da qui.' : 'Tutti i tornei in programma, aggiornati ogni giorno dai siti ufficiali. L\'iscrizione si fa sul sito dell\'ente.'), apri);
   const carica = async () => {
     corpo.replaceChildren(h('p', { class: 'muted' }, 'Carico i tornei…'));
     let dati;
     try { dati = await api.calendario(); } catch (e) { console.error(e); corpo.replaceChildren(h('p', { class: 'muted' }, 'Il calendario non è ancora attivo.')); return; }
     const futuri = (dati && dati.tornei) || [], giocati = (dati && dati.passati) || [], lett = (dati && dati.letture) || {};
+    let mie = [];
+    if (possoChiedere) { try { mie = await api.mieRichiesteTornei(); } catch (e) { console.error(e); possoChiedere = false; } }
+    let tipo = 'tutti';
+    const boxRichiesta = (x) => {
+      const box = h('div', { class: 'richiesta-torneo' });
+      const disegna = () => {
+        const r = mie.find((m) => m.codice === x.codice && m.stato !== 'annullata');
+        if (r && r.stato === 'nuova') {
+          const annulla = h('button', { class: 'link', type: 'button', onclick: async () => { annulla.disabled = true;
+            try { await api.annullaRichiestaTorneo(r.id); mie = await api.mieRichiesteTornei(); toast('Richiesta annullata.'); disegna(); } catch (e) { errore(e); annulla.disabled = false; } } }, 'Annulla la richiesta');
+          box.replaceChildren(h('p', {}, h('b', {}, '✅ Richiesta inviata alla scuola'), r.compagno ? ` · con ${r.compagno}` : ''), h('p', { class: 'muted' }, 'Davis ti iscrive e ti arriva un avviso quando è fatto.'), annulla);
+          return;
+        }
+        if (r && r.stato === 'iscritta') { box.replaceChildren(...[h('p', {}, h('b', {}, '🎉 La scuola ti ha iscritto'), r.compagno ? ` · con ${r.compagno}` : ''), r.risposta ? h('p', { class: 'muted' }, r.risposta) : null].filter(Boolean)); return; }
+        const chiedi = h('button', { class: 'btn piccolo', type: 'button' }, r && r.stato === 'rifiutata' ? 'Chiedi di nuovo l\'iscrizione' : 'Chiedi alla scuola di iscriverti');
+        const prima = r && r.stato === 'rifiutata' ? h('p', { class: 'allerta' }, 'Iscrizione non possibile', r.risposta ? `: ${r.risposta}` : '.') : null;
+        chiedi.addEventListener('click', () => {
+          const compagno = h('input', { type: 'text', maxlength: 120, placeholder: 'Nome e cognome', value: (r && r.compagno) || '' });
+          const nota = h('textarea', { rows: 2, maxlength: 500, placeholder: 'Facoltativo (es. cerco compagno)' });
+          const invia = h('button', { class: 'btn', type: 'button' }, 'Invia la richiesta');
+          const lascia = h('button', { class: 'link', type: 'button', onclick: disegna }, 'Lascia stare');
+          invia.addEventListener('click', async () => {
+            if (!compagno.value.trim() && !nota.value.trim()) { toast('Scrivi con chi giochi, oppure nelle note che cerchi un compagno.'); compagno.focus(); return; }
+            invia.disabled = true;
+            try { await api.richiediTorneo(x.codice, compagno.value.trim(), nota.value.trim()); mie = await api.mieRichiesteTornei(); toast('Richiesta inviata: arriva a Davis insieme alle altre.'); disegna(); }
+            catch (e) { errore(e); invia.disabled = false; }
+          });
+          box.replaceChildren(...[prima, campo('Con chi giochi? (nome e cognome)', compagno), campo('Note per Davis', nota), invia, lascia].filter(Boolean));
+          compagno.focus();
+        });
+        box.replaceChildren(...[prima, chiedi].filter(Boolean));
+      };
+      disegna();
+      return box;
+    };
     let quali = 'futuri'; let tutti = futuri;
     const regioni = [...new Set(tutti.map((x) => x.regione).filter(Boolean))].sort();
     const VICINE = ['Emilia Romagna', 'Lombardia'];
@@ -3487,13 +3594,14 @@ function schedaCalendario(daResponsabile) {
       const live = quali !== 'giocati' && (x.ente === 'fipav' || x.ente === 'aibvc') ? h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: () => { if (dentro.childNodes.length) dentro.replaceChildren(); else dentro.replaceChildren(vistaLiveTorneo(x.ente, x.codice)); } }, oggiIso() >= String(x.dal).slice(0, 10) ? '🔴 Live: tabellone e punteggi' : 'Lista d\'ingresso') : null;
       const risultati = live || (quali === 'giocati' && x.ha_risultati ? h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: () => { if (dentro.childNodes.length) dentro.replaceChildren(); else dentro.replaceChildren(vistaRisultatiTorneo(x.ente, x.codice)); } }, 'Classifica e partite')
         : quali === 'giocati' ? h('p', { class: 'muted' }, 'Risultati non ancora pubblicati dall\'ente.') : null);
+      const richiesta = possoChiedere && quali !== 'giocati' && RICHIEDIBILE(x) ? boxRichiesta(x) : null;
       return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, quando), h('span', { class: 'targa mini' }, `${ENTI[x.ente] || x.ente} · ${GENERI[x.genere] || ''}`)),
         h('p', {}, x.nome), h('p', { class: 'muted' }, [x.ente === 'aibvc' ? x.tipologia : x.sede, dove, x.regione].filter(Boolean).join(' · ')), extra ? h('p', { class: 'muted' }, extra) : null,
-        /^https:\/\//.test(x.link || '') ? h('a', { class: 'link', href: x.link, target: '_blank', rel: 'noopener' }, quali === 'giocati' ? `Pagina ufficiale su ${x.ente === 'aibvc' ? 'aibvc.app' : 'federvolley.it'}` : x.ente === 'aibvc' ? 'Dettagli e iscrizione su aibvc.app' : 'Dettagli su federvolley.it') : null, risultati, dentro);
+        /^https:\/\//.test(x.link || '') ? h('a', { class: 'link', href: x.link, target: '_blank', rel: 'noopener' }, quali === 'giocati' ? `Pagina ufficiale su ${x.ente === 'aibvc' ? 'aibvc.app' : 'federvolley.it'}` : x.ente === 'aibvc' ? 'Dettagli e iscrizione su aibvc.app' : 'Dettagli su federvolley.it') : null, richiesta, risultati, dentro);
     };
     const dipingi = () => {
       const fine = (x) => String(x.al || x.dal).slice(0, 10), inizio = (x) => String(x.dal).slice(0, 10);
-      const scelti = tutti.filter((x) => (ente === 'tutti' || x.ente === ente) && (genere === 'tutti' || x.genere === genere) && (!regione || (regione === 'vicine' ? VICINE.includes(x.regione) : x.regione === regione))
+      const scelti = tutti.filter((x) => (tipo === 'tutti' || RICHIEDIBILE(x)) && (ente === 'tutti' || x.ente === ente) && (genere === 'tutti' || x.genere === genere) && (!regione || (regione === 'vicine' ? VICINE.includes(x.regione) : x.regione === regione))
         && (!giornoDa || fine(x) >= giornoDa) && (!giornoA || inizio(x) <= giornoA));
       togliDate.hidden = !giornoDa && !giornoA;
       const periodo = giornoDa && giornoA ? (giornoDa === giornoA ? ` il ${data(giornoDa)}` : ` dal ${data(giornoDa)} al ${data(giornoA)}`) : giornoDa ? ` dal ${data(giornoDa)}` : giornoA ? ` fino al ${data(giornoA)}` : '';
@@ -3513,7 +3621,8 @@ function schedaCalendario(daResponsabile) {
     dipingi();
     corpo.replaceChildren(...[scelta({ futuri: 'In programma', giocati: 'Giocati: risultati' }, quali, (k) => { quali = k; tutti = k === 'giocati' ? giocati : futuri; quanti = 30; dipingi(); }, 'Quali tornei'),
       scelta({ tutti: 'Tutti', fipav: 'FIPAV', aibvc: 'AIBVC' }, ente, (k) => { ente = k; quanti = 30; dipingi(); }, 'Ente'),
-      scelta({ tutti: 'Tutti', M: 'Maschile', F: 'Femminile' }, genere, (k) => { genere = k; quanti = 30; dipingi(); }, 'Genere'), selReg, scegliDate, conto, lista,
+      scelta({ tutti: 'Tutti', M: 'Maschile', F: 'Femminile' }, genere, (k) => { genere = k; quanti = 30; dipingi(); }, 'Genere'),
+      possoChiedere ? scelta({ tutti: 'Tutti i tornei', societa: 'Iscrizione tramite la scuola' }, tipo, (k) => { tipo = k; quanti = 30; dipingi(); }, 'Tipo') : null, selReg, scegliDate, conto, lista,
       h('p', { class: 'muted' }, `Aggiornato: ${letto('fipav')}, ${letto('aibvc')}. Fonti: federvolley.it e aibvc.app. Classifiche e partite si leggono più volte al giorno.`), aggiorna, aggRis].filter(Boolean));
   };
   apri.addEventListener('click', carica);
@@ -3686,6 +3795,7 @@ async function vistaAdmin(quale = 'oggi', haScheda = false) {
   let daFare = 0, fipavNuove = 0;
   try { daFare = daFareNuovi(await api.admin.nuovi()); } catch (e) { console.error(e); }
   try { fipavNuove = (await api.admin.fipav()).filter((r) => r.stato === 'in_attesa').length; } catch (e) { console.error(e); }
+  try { fipavNuove += (await api.admin.richiesteTornei()).filter((r) => r.stato === 'nuova').length; } catch (e) { console.error(e); }
   adminHaScheda = haScheda;
   let segreteria = false; try { segreteria = !!(await api.miaSquadra()).segreteria; } catch (e) { console.error(e); }
   if (segreteria && (quale === 'compensi' || quale === 'squadra')) quale = 'oggi';

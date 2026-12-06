@@ -185,6 +185,9 @@ label.spunta-nome{display:flex!important;flex-direction:row!important;align-item
 
 .date-tornei { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; margin: 10px 0; }
 .date-tornei .link { grid-column: 1 / -1; justify-self: start; }
+.date-tornei > * { min-width: 0; }
+.date-tornei input[type="date"] { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
+@media (max-width: 480px) { .date-tornei { grid-template-columns: 1fr; } }
 
 /* cose da fare, oggi, domande frequenti, tabelle */
 .compito-testa { display: flex; gap: 12px; align-items: flex-start; }
@@ -221,3 +224,9 @@ label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 
 .card.chiusa .grande{font-size:22px;font-weight:800;line-height:1.2}
 .card.chiusa .motivo{font-weight:600}
 .giorno-chiuso{background:var(--sabbia);color:var(--scuro);border-radius:16px;padding:16px 10px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;text-align:center;min-height:140px;font-size:14px}
+
+/* richieste tornei FIPAV */
+.richiesta-torneo { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(136, 185, 241, .35); display: grid; gap: 8px; }
+.richiesta-torneo textarea, .richiesta-torneo input { width: 100%; box-sizing: border-box; }
+.gruppo-torneo { border: 1px solid rgba(136, 185, 241, .35); border-radius: 14px; padding: 12px; margin: 12px 0; }
+.gruppo-torneo .riga input { width: 100%; box-sizing: border-box; margin: 6px 0; }

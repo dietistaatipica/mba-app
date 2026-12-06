@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 69). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 71). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -33,6 +33,7 @@ netlify.toml          Netlify pubblica la cartella app/
 
 - Mai mettere nel codice la chiave `service_role` di Supabase, le chiavi Stripe, Brevo, ASI o altre password: stanno solo nei "Secrets" di Supabase. In `config.js` va solo la chiave pubblica (anon).
 - Nessun dato personale di iscritti nel repository: niente elenchi di nomi, email, telefoni, codici fiscali, pagamenti. Gli import di dati si fanno con file tenuti fuori da qui.
+- **Il repository è pubblico** (serve perché Netlify pubblichi le modifiche di tutti). Quindi niente email o telefoni nemmeno della squadra (allenatori, Davis, Lorena): nei file SQL si cercano le persone per nome o si usano segnaposto (`…@esempio.it`).
 - Mai cancellare dati o tabelle senza che Davis lo chieda esplicitamente e confermi.
 - Il tesseramento ASI automatico resta **spento**. Nessun messaggio WhatsApp parte senza che Davis lo mandi.
 - I certificati medici sono dati sanitari: stanno nel bucket privato `certificati` e si aprono solo con link temporanei.
@@ -54,6 +55,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `compiti` (SQL 61, 62): cose da fare con scadenza, persona principale (`assegnato_a`) e `coinvolti`, argomento (`etichetta`), ripetizione, compiti privati. Le schede Trello sono state importate con chiave `trello:…`.
 - `oggi_tocca_a_te()` raccoglie tutto quello che aspetta il responsabile; `giro_del_mattino()` parte alle 6:30 UTC (pg_cron `mba-mattino`) e manda le email.
 - `collaboratori` = la squadra (allenatori + altri), gestita dalla sezione "Squadra".
+- Richieste tornei FIPAV (SQL 69): gli iscritti chiedono dal calendario l'iscrizione alle tappe del "Campionato Italiano per società" (solo quelle: `torneo_richiedibile()`); il responsabile le vede raggruppate per torneo nella sezione FIPAV (`richieste_tornei_elenco()`, `gestisci_richiesta_torneo()`).
 - Presenze mancanti (SQL 66): `lezioni_senza_presenze()` trova le lezioni passate (ultimi 7 giorni, dal 7/12/2026) senza presenze salvate; `manda_promemoria_presenze()` (pg_cron `mba-presenze`, 7:00 UTC) manda l'email all'allenatore; nell'app un riquadro rosso in cima all'area allenatore (e in "Oggi" del responsabile) le elenca.
 - Storico 21 set – 6 dic 2026 portato da APPpalestre (SQL 64 + 65 fuori repo): le disdette con `recupero_chiuso` non danno recuperi.
 
