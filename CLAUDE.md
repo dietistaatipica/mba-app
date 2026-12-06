@@ -23,9 +23,12 @@ netlify.toml          Netlify pubblica la cartella app/
 
 1. Lavora su un **branch nuovo** e apri una **pull request**: Netlify crea un'anteprima con un link. Dai il link a Davis, che la prova dal telefono.
 2. Quando Davis approva e la pull request entra in `main`, Netlify mette online l'app da solo.
-3. Se la modifica ha anche un **file SQL**, il file va comunque salvato in `supabase/sql/` con il numero successivo. Poi:
-   - se Supabase è collegato a Claude: spiega a Davis in parole semplici cosa cambia nel database e **aspetta il suo "ok" esplicito** prima di eseguirlo. Esegui solo quel file, **prima** che la modifica all'app entri in `main`, e controlla che sia andato a buon fine;
-   - se Supabase non è collegato: dillo chiaramente a Davis, che lo copia e incolla nell'SQL Editor di Supabase **prima** di approvare la modifica all'app.
+3. Se la modifica ha anche un **file SQL** (nuovo, in `supabase/sql/` con il numero successivo): **si esegue da solo su Supabase appena Davis approva** e la modifica entra in `main` (GitHub Action "SQL su Supabase", `.github/workflows/sql-supabase.yml`, con il secret `SUPABASE_DB_URL`). Quindi:
+   - spiega a Davis nella pull request, in parole semplici, cosa cambia nel database: approvare = eseguire;
+   - il file deve funzionare anche se l'app nuova non è ancora online e potersi rieseguire senza danni;
+   - non modificare mai un file SQL già entrato in `main` (si esegue solo quando viene aggiunto): per correggere, fai un file nuovo;
+   - dopo l'approvazione controlla in GitHub → Actions che "SQL su Supabase" sia verde. Se è rosso, avvisa Davis e correggi con un nuovo file;
+   - i file con dati personali restano fuori dal repository e si incollano a mano nell'SQL Editor.
 4. Le **funzioni Supabase** (`supabase/functions/…`): se Supabase è collegato, aggiornale tu dopo l'"ok" di Davis; altrimenti si aggiornano a mano dal pannello di Supabase. Dopo ogni aggiornamento, "Verify JWT" deve restare **spento** (OFF).
 5. Senza l'"ok" di Davis non si esegue nulla sul database, nemmeno una piccola correzione. Leggere il database per capire com'è fatto, invece, si può sempre.
 

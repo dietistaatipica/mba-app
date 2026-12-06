@@ -1,0 +1,52 @@
+# Esegue in automatico su Supabase i NUOVI file SQL, appena una modifica entra in main
+# (cioè dopo l'approvazione di Davis). La password del database sta solo nel secret
+# SUPABASE_DB_URL di GitHub, mai nel codice.
+name: SQL su Supabase
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/sql/**.sql']
+  workflow_dispatch:
+    inputs:
+      file:
+        description: 'Nome di un file SQL da eseguire a mano (es. 72_feedback_prove.sql)'
+        required: true
+
+concurrency:
+  group: sql-supabase
+  cancel-in-progress: false
+
+jobs:
+  esegui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Trova i file SQL nuovi
+        id: nuovi
+        run: |
+          if [ -n "${{ github.event.inputs.file }}" ]; then
+            echo "supabase/sql/${{ github.event.inputs.file }}" > nuovi.txt
+          else
+            git diff --name-only --diff-filter=A HEAD~1 HEAD -- 'supabase/sql/*.sql' | sort -t/ -k3 -V > nuovi.txt
+          fi
+          echo "File da eseguire:"; cat nuovi.txt
+          echo "quanti=$(grep -c . nuovi.txt || true)" >> "$GITHUB_OUTPUT"
+
+      - name: Esegui su Supabase
+        if: steps.nuovi.outputs.quanti != '0'
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "::error::Manca il secret SUPABASE_DB_URL"; exit 1; fi
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          while read -r f; do
+            [ -f "$f" ] || { echo "::error::$f non trovato"; exit 1; }
+            echo "::group::Eseguo $f"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -X -q -1 -f "$f"
+            echo "::endgroup::"
+            echo "✅ $f eseguito" >> "$GITHUB_STEP_SUMMARY"
+          done < nuovi.txt
