@@ -44,6 +44,7 @@ function apiVera() {
     async sostituzioni() { return ok(await sb.rpc('sostituzioni_in_corso')); },
     async squadra() { return ok(await sb.rpc('squadra')) || []; },
     async miaSquadra() { return ok(await sb.rpc('mia_squadra')) || {}; },
+    async collaboratorePermessi(id, permessi) { ok(await sb.rpc('collaboratore_permessi', { collaboratore: id, permessi_dati: permessi })); },
     async compiti() { return ok(await sb.rpc('compiti_lista')) || []; },
     async compitoSalva(dati) { return ok(await sb.rpc('compito_salva', { dati })); },
     async compitoFatto(compito, fatto) { ok(await sb.rpc('compito_fatto', { compito, fatto })); },
@@ -434,7 +435,8 @@ function apiDemo() {
   const demoSquadra = [{ id: 'k1', nome: 'Davis', email: 'mutinabeachacademy@gmail.com', cosa_fa: 'Allenatore', allenatore: true, attivo: true, io: true, in_app: true, segreteria: false },
     { id: 'k2', nome: 'Biga', email: 'biga@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false },
     { id: 'k3', nome: 'Lorena Nania', email: 'lorena@esempio.it', cosa_fa: 'Social', allenatore: false, attivo: true, in_app: true, segreteria: false },
-    { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false }];
+    { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false },
+    { id: 'k5', nome: 'Max', email: 'max@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false, permessi: [] }];
   const gg = (n) => dataISO(new Date(Date.now() + n * 864e5));
   const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena' },
     { id: 't2', titolo: 'Locandina torneo di Natale', etichetta: 'Tornei', coinvolti: ['k3'], coinvolti_nomi: ['Lorena Nania'], scade_il: gg(-1), assegnato_a: 'k4', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
@@ -536,7 +538,8 @@ function apiDemo() {
     async ritiraSostituzione(id) { const k = demoSost.findIndex((x) => x.id === id); if (k >= 0) demoSost.splice(k, 1); },
     async sostituzioni() { return demoSost.filter((s) => ruolo !== 'iscritto'); },
     async squadra() { return demoSquadra; },
-    async miaSquadra() { return { segreteria: false, collaboratore_id: 'k1', coach_id: 'c1', riepilogo: demoRiepilogo }; },
+    async miaSquadra() { return { segreteria: false, collaboratore_id: 'k1', coach_id: 'c1', riepilogo: demoRiepilogo, permessi: [] }; },
+    async collaboratorePermessi(id, permessi) { const k = demoSquadra.find((x) => x.id === id); if (k) k.permessi = [...permessi]; },
     async compiti() { const o = oggiIso(); return demoCompiti.map((c) => ({ ...c, assegnato_nome: (demoSquadra.find((k) => k.id === c.assegnato_a) || {}).nome || null, mio: c.assegnato_a === 'k1' || (!c.assegnato_a && c.scritto_da_me),
       in_ritardo: !c.fatto_il && !!c.scade_il && c.scade_il < o })).sort((a, b) => (!!a.fatto_il - !!b.fatto_il) || String(a.scade_il || '9').localeCompare(String(b.scade_il || '9'))); },
     async compitoSalva(d) { if (!d.titolo) throw new Error('Scrivi cosa c\'è da fare'); const c = d.id ? demoCompiti.find((x) => x.id === d.id) : null;
@@ -975,7 +978,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '61 del 6 dicembre';
+const VERSIONE = '62 del 6 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2240,7 +2243,13 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
             n, c, tel, h('div', { class: 'row' }, ok, coda));
           n.focus();
         });
-        z.append(mostra);
+        const ospite = h('button', { class: 'btn vuoto piccolo', type: 'button' }, '+ Ospite');
+        ospite.addEventListener('click', async () => { ospite.disabled = true;
+          try { await api.aggiungiProvaPerUnGiorno('Ospite', '', '', g.gruppo_id, giorno); toast('Ospite aggiunto. Se vuoi, scrivi il nome dalla sua scheda.'); await dopo(); } catch (e) { errore(e); ospite.disabled = false; } });
+        const ospiteCoda = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Ospite in coda');
+        ospiteCoda.addEventListener('click', async () => { ospiteCoda.disabled = true;
+          try { await api.mettiInCodaNuovo('Ospite', '', '', g.gruppo_id, giorno); toast('Ospite in coda: entra appena si libera un posto.'); await dopo(); } catch (e) { errore(e); ospiteCoda.disabled = false; } });
+        z.append(h('div', { class: 'row' }, ospite, ospiteCoda), mostra);
         return z;
       })() : null;
       zona.replaceChildren(h('p', { class: 'muted' }, 'Solo per questa lezione (es. per non essere dispari): non usa recuperi e non cambia il gruppo. Si può togliere fino all\'ultimo.'),
@@ -3950,6 +3959,7 @@ async function adminPagamenti(box, periodo = 'mese', vista = 'scaduta') {
 const SCHEDE_ADMIN = { oggi: ['Oggi', adminOggi], rinnovi: ['Rinnovi', adminRinnovi], promo: ['Promo', adminPromo], fipav: ['FIPAV', adminFipav], iscritti: ['Iscritti', adminIscritti], pagamenti: ['Pagamenti', adminPagamenti], nuovi: ['Nuovi', adminNuovi], lezioni: ['Lezioni', adminLezioni], gruppi: ['Gruppi', adminGruppi], eventi: ['Eventi', adminEventi], compensi: ['Compensi', adminCompensi], avvisi: ['Avvisi', adminAvvisi], squadra: ['Squadra', adminSquadra] };
 let adminHaScheda = false;
 // Il menu del responsabile: le sezioni di tutti i giorni sempre in vista, le altre dietro "Altro".
+const PERMESSI = { tutte_le_cose_da_fare: 'Tutte le cose da fare', email_scadenze: 'Email delle scadenze' };
 const PRINCIPALI_ADMIN = ['oggi', 'nuovi', 'lezioni', 'iscritti', 'rinnovi'];
 function menuAdmin(voci, quale, apri) {
   const prim = Object.fromEntries(PRINCIPALI_ADMIN.filter((k) => voci[k]).map((k) => [k, voci[k]]));
@@ -4226,10 +4236,12 @@ const giornoScadenza = (iso) => { const o = oggiIso(); if (!iso) return 'Senza s
   const dom = new Date(Date.now() + 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); if (iso === dom) return 'Domani';
   return iso < o ? `In ritardo · era per ${giornoBreve(iso)}` : giornoLungo(iso); };
 
-async function schedaCompiti(zona, { responsabile = false, inCima = false } = {}) {
-  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '';
+async function schedaCompiti(zona, { responsabile: capo = false, inCima = false } = {}) {
+  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo;
   const carica = async () => {
-    [lista, squadra] = await Promise.all([api.compiti(), squadra.length ? squadra : api.squadra().catch(() => [])]);
+    let mia = null;
+    [lista, squadra, mia] = await Promise.all([api.compiti(), squadra.length ? squadra : api.squadra().catch(() => []), capo ? null : api.miaSquadra().catch(() => null)]);
+    if (!capo) responsabile = !!(mia && (mia.permessi || []).includes('tutte_le_cose_da_fare'));
     dipingi();
   };
   const fai = (b, azione, messaggio) => async () => { b.disabled = true; try { await azione(); if (messaggio) toast(messaggio); await carica(); } catch (e) { errore(e); b.disabled = false; } };
@@ -4265,11 +4277,11 @@ async function schedaCompiti(zona, { responsabile = false, inCima = false } = {}
     spunta.addEventListener('click', fai(spunta, () => api.compitoFatto(c.id, !fatto), fatto ? 'Rimesso tra le cose da fare.' : c.ripeti !== 'no' ? 'Fatto. Il prossimo è già in lista.' : 'Fatto!'));
     const persone = [c.assegnato_nome, ...(c.coinvolti_nomi || [])].filter(Boolean).map((n) => n.split(' ')[0]);
     const dettagli = [persone.length > 1 || (persone.length && !c.mio) ? persone.join(', ') : null, c.assegnato_a ? null : 'Tutta la squadra', c.ripeti !== 'no' ? RIPETI[c.ripeti] : null, c.privato ? 'Solo per te' : null, c.automatico ? 'Aggiunto dall\'app' : null].filter(Boolean).join(' · ');
-    const puoi = responsabile || c.scritto_da_me;
+    const puoi = responsabile || c.scritto_da_me, puoiTogliere = capo || c.scritto_da_me;
     return h('div', { class: fatto ? 'riga compito fatto' : 'riga compito' }, h('div', { class: 'compito-testa' }, spunta,
       h('div', {}, c.etichetta ? h('span', { class: 'targa mini' }, c.etichetta) : null, h('b', {}, c.titolo), h('p', { class: c.in_ritardo ? 'allerta' : 'muted' }, giornoScadenza(c.scade_il)), dettagli ? h('p', { class: 'muted' }, dettagli) : null, c.nota ? h('p', {}, c.nota) : null)),
       puoi && !fatto ? h('div', { class: 'in-linea' }, h('button', { class: 'link', type: 'button', onclick: () => { aperto = c.id; dipingi(); } }, 'Modifica'),
-        (() => { const b = h('button', { class: 'link', type: 'button' }, 'Elimina'); b.addEventListener('click', () => { if (confirm(`Eliminare "${c.titolo}"?`)) fai(b, () => api.compitoElimina(c.id), 'Eliminato.')(); }); return b; })()) : null);
+        puoiTogliere ? (() => { const b = h('button', { class: 'link', type: 'button' }, 'Elimina'); b.addEventListener('click', () => { if (confirm(`Eliminare "${c.titolo}"?`)) fai(b, () => api.compitoElimina(c.id), 'Eliminato.')(); }); return b; })() : null) : null);
   };
   const dipingi = () => {
     const scelti = lista.filter((c) => (filtro === 'fatte' ? c.fatto_il : !c.fatto_il && (filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio)) && (!tema || c.etichetta === tema));
@@ -4347,9 +4359,18 @@ async function adminSquadra(box) {
     const segr = !mia.segreteria && !p.allenatore && p.email ? h('button', { class: 'link', type: 'button', onclick: async () => {
       if (!confirm(p.segreteria ? `Togliere a ${p.nome} l'accesso da segreteria?` : `Dare a ${p.nome} l'accesso da segreteria? Vedrà iscritti, pagamenti, lezioni e avvisi come te, ma non i compensi.`)) return;
       try { await api.impostaSegreteria(p.email, !p.segreteria); toast(p.segreteria ? 'Accesso tolto.' : 'Fatto: alla prossima apertura dell\'app vede l\'area responsabile.'); await ricarica(); } catch (e) { errore(e); } } }, p.segreteria ? 'Togli segreteria' : 'Fai segreteria') : null;
+    const permessi = !mia.segreteria && !p.io && !p.segreteria ? h('div', {}, h('p', { class: 'etichetta-campo' }, 'Cosa può fare in più'),
+      h('div', { class: 'gettoni', role: 'group', 'aria-label': `Cosa può fare ${p.nome}` }, ...Object.entries(PERMESSI).map(([k, testo]) => {
+        const ha = (p.permessi || []).includes(k);
+        const b = h('button', { type: 'button', class: 'gettone', 'aria-pressed': String(ha) }, testo);
+        b.addEventListener('click', async () => { b.disabled = true;
+          const nuovi = ha ? (p.permessi || []).filter((x) => x !== k) : [...(p.permessi || []), k];
+          if (!ha && k === 'email_scadenze' && !p.email) { toast('Prima aggiungi la sua email (Modifica).'); b.disabled = false; return; }
+          try { await api.collaboratorePermessi(p.id, nuovi); p.permessi = nuovi; toast(ha ? 'Tolto.' : 'Fatto.'); dipingi(); } catch (e) { errore(e); b.disabled = false; } });
+        return b; }))) : null;
     return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, p.nome), h('span', { class: 'targa mini' }, p.segreteria ? 'Segreteria' : p.cosa_fa || 'Squadra')),
       h('p', { class: p.email ? 'muted' : 'allerta' }, p.email ? `${p.email}${p.in_app ? ' · usa l\'app' : ' · non ha ancora aperto l\'app'}` : 'Manca l\'email: non riceve i promemoria'),
-      h('div', { class: 'azione' }, h('button', { class: 'link', type: 'button', onclick: () => { aperto = p.id; dipingi(); } }, 'Modifica'), segr));
+      permessi, h('div', { class: 'azione' }, h('button', { class: 'link', type: 'button', onclick: () => { aperto = p.id; dipingi(); } }, 'Modifica'), segr));
   }), aperto === 'nuovo' ? modulo(null) : h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: () => { aperto = 'nuovo'; dipingi(); } }, '+ Aggiungi una persona'));
   dipingi();
   // domande frequenti
@@ -4366,7 +4387,8 @@ async function adminSquadra(box) {
   const link = `${location.origin}${location.pathname}#faq`;
   const copia = h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(link); toast('Link copiato: incollalo su WhatsApp.'); } catch (e) { toast(link); } } }, 'Copia il link da mandare');
   box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'LA SQUADRA'),
-      h('p', { class: 'muted' }, 'Le persone a cui puoi affidare le cose da fare. Gli allenatori ci sono già. Con l\'email ricevono i promemoria anche se non usano l\'app.'), lista),
+      h('p', { class: 'muted' }, 'Le persone a cui puoi affidare le cose da fare. Gli allenatori ci sono già. Con l\'email ricevono i promemoria anche se non usano l\'app.'),
+      h('p', { class: 'muted' }, 'Sotto ogni persona scegli cosa può fare in più. "Tutte le cose da fare": le vede tutte (non quelle "solo per me"), le affida a chi vuole, le modifica e le spunta, come un project manager. "Email delle scadenze": ogni mattina le scadenze di tutti. "Segreteria": vede e fa tutto come te, tranne i compensi.'), lista),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'DOMANDE FREQUENTI'),
       h('p', { class: 'muted' }, 'Una pagina con le risposte alle domande di tutti i giorni. Si apre senza entrare nell\'app: quando qualcuno chiede orari, recuperi o prove, mandi il link.'),
       copia, zonaFaq, salvaFaq));
