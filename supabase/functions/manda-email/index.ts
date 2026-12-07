@@ -1,4 +1,4 @@
-// Spedisce con Brevo (pubblicata in automatico da GitHub al merge) le email che il database ha messo in coda.
+// Spedisce con Brevo (pubblicata in automatico da GitHub) le email che il database ha messo in coda.
 // Segreto necessario: BREVO_API_KEY (chiave API di Brevo, quella che inizia con "xkeysib-").
 // Si pubblica con la verifica JWT spenta: la chiama il database. Non riceve dati: lavora solo sulla coda, quindi chiamarla da fuori non fa danni.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";

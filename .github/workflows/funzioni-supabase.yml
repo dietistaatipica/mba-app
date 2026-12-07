@@ -18,7 +18,7 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       PROGETTO: gqqgbldavgsiogstigud
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 2
       - name: Controlla il segreto
@@ -39,5 +39,11 @@ jobs:
           for f in $nomi; do
             [ -f "supabase/functions/$f/index.ts" ] || continue
             echo "Pubblico $f"
-            supabase functions deploy "$f" --project-ref "$PROGETTO" --no-verify-jwt
+            if ! supabase functions deploy "$f" --project-ref "$PROGETTO" --no-verify-jwt --use-api > esito.txt 2>&1; then
+              cat esito.txt
+              echo "::error::$f non pubblicata: $(tail -n 5 esito.txt | tr '\n' ' ' | cut -c1-600)"
+              exit 1
+            fi
+            cat esito.txt
+            echo "::notice::$f pubblicata"
           done
