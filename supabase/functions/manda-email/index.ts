@@ -40,11 +40,20 @@ const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors(req), "Content-Type": "application/json" } });
 
 const pulito = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// Il testo arriva dal database già in ordine: titoli di sezione in MAIUSCOLO (es. "❗ IN RITARDO"),
+// voci che iniziano con "• " o "❗ ", dettagli sotto che iniziano con "– ". Qui diventano un elenco leggibile.
+const titolo = (r: string) => /^[^\p{L}\d]*[A-ZÀÈÉÌÒÙ0-9][A-ZÀÈÉÌÒÙ0-9 '’\/+&-]{2,}$/u.test(r) && !/[a-zà-ù]/.test(r);
+const righe = (testo: string) => testo.split("\n").map((r) => r.trim()).filter(Boolean).map((r) => {
+  if (titolo(r)) return `<p style="margin:22px 0 8px;padding-bottom:4px;border-bottom:2px solid #f9db8f;font-size:13px;font-weight:bold;letter-spacing:.06em">${pulito(r)}</p>`;
+  if (/^[•❗]/.test(r)) return `<p style="margin:10px 0 2px;font-weight:bold">${pulito(r)}</p>`;
+  if (/^[–-] /.test(r)) return `<p style="margin:0 0 2px 20px;font-size:15px;color:#55587a">${pulito(r)}</p>`;
+  return `<p style="margin:0 0 12px">${pulito(r)}</p>`;
+}).join("");
 const pagina = (testo: string, app: string) => `<!doctype html><html lang="it"><body style="margin:0;background:#f4f1e6;font-family:Arial,Helvetica,sans-serif;color:#343755">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1e6"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px">
 <tr><td style="background:#343755;border-radius:16px 16px 0 0;padding:18px 24px;color:#fef18c;font-size:18px;font-weight:bold">Mutina Beach Academy</td></tr>
-<tr><td style="padding:24px;font-size:16px;line-height:1.5">${testo.split("\n").filter((r) => r.trim()).map((r) => `<p style="margin:0 0 12px">${pulito(r)}</p>`).join("")}
+<tr><td style="padding:24px;font-size:16px;line-height:1.5">${righe(testo)}
 <p style="margin:20px 0 4px"><a href="${pulito(app)}" style="display:inline-block;background:#fef18c;color:#343755;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:24px">Apri l'app</a></p></td></tr>
 <tr><td style="padding:14px 24px 20px;font-size:12px;color:#6b6e85;border-top:1px solid #ecebe4">Ricevi questa email perché sei iscritto o collabori con Mutina Beach Academy SSDaRL. Per qualsiasi cosa rispondi a questo messaggio.</td></tr>
 </table></td></tr></table></body></html>`;
