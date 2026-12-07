@@ -39,7 +39,7 @@ jobs:
           for f in $nomi; do
             [ -f "supabase/functions/$f/index.ts" ] || continue
             echo "Pubblico $f"
-            if ! supabase functions deploy "$f" --project-ref "$PROGETTO" --no-verify-jwt --use-api > esito.txt 2>&1; then
+            if ! supabase functions deploy "$f" --project-ref "$PROGETTO" --no-verify-jwt --use-api --yes > esito.txt 2>&1; then
               cat esito.txt
               echo "::error::$f non pubblicata: $(tail -n 5 esito.txt | tr '\n' ' ' | cut -c1-600)"
               exit 1
