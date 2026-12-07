@@ -21,16 +21,18 @@ netlify.toml          Netlify pubblica la cartella app/
 
 ## Come si pubblica una modifica
 
-1. Lavora su un **branch nuovo** e apri una **pull request**: Netlify crea un'anteprima con un link. Dai il link a Davis, che la prova dal telefono.
-2. Quando Davis approva e la pull request entra in `main`, Netlify mette online l'app da solo.
-3. Se la modifica ha anche un **file SQL** (nuovo, in `supabase/sql/` con il numero successivo): **si esegue da solo su Supabase appena Davis approva** e la modifica entra in `main` (GitHub Action "SQL su Supabase", `.github/workflows/sql-supabase.yml`, con il secret `SUPABASE_DB_URL`). Quindi:
-   - spiega a Davis nella pull request, in parole semplici, cosa cambia nel database: approvare = eseguire;
+Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle il merge**: Claude apre la pull request e la unisce da solo.
+
+1. Lavora su un **branch nuovo** e apri una **pull request** (Netlify crea un'anteprima). Prova tutto prima: `node --check`, demo a 390 px, e i file SQL su una copia del database.
+2. Unisci tu la pull request in `main` (merge). Netlify mette online l'app da solo.
+3. Se la modifica ha un **file SQL** (nuovo, in `supabase/sql/` con il numero successivo) **si esegue da solo su Supabase** al merge (GitHub Action "SQL su Supabase", segreto `SUPABASE_DB_URL`):
+   - spiega nella pull request, in parole semplici, cosa cambia nel database;
    - il file deve funzionare anche se l'app nuova non è ancora online e potersi rieseguire senza danni;
    - non modificare mai un file SQL già entrato in `main` (si esegue solo quando viene aggiunto): per correggere, fai un file nuovo;
-   - dopo l'approvazione controlla in GitHub → Actions che "SQL su Supabase" sia verde. Se è rosso, avvisa Davis e correggi con un nuovo file;
+   - dopo il merge controlla che "esegui" sia verde (check del commit su `main`). Se è rosso, correggi con un nuovo file e avvisa;
    - i file con dati personali restano fuori dal repository e si incollano a mano nell'SQL Editor.
-4. Le **funzioni Supabase** (`supabase/functions/…`): se Supabase è collegato, aggiornale tu dopo l'"ok" di Davis; altrimenti si aggiornano a mano dal pannello di Supabase. Dopo ogni aggiornamento, "Verify JWT" deve restare **spento** (OFF).
-5. Senza l'"ok" di Davis non si esegue nulla sul database, nemmeno una piccola correzione. Leggere il database per capire com'è fatto, invece, si può sempre.
+4. Le **funzioni Supabase** (`supabase/functions/…`) si pubblicano da sole al merge (GitHub Action "Funzioni Supabase", segreto `SUPABASE_ACCESS_TOKEN`, sempre con "Verify JWT" spento).
+5. Restano da chiedere prima: cancellare dati o tabelle, e modifiche che cambiano soldi, pagamenti o messaggi che partono verso gli iscritti in modo nuovo. Leggere il database per capire com'è fatto si può sempre.
 
 ## Regole di sicurezza (non derogabili)
 
