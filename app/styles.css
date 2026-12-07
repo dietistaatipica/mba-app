@@ -242,3 +242,32 @@ label.spunta-riga { display: flex; gap: 10px; align-items: center; margin: 10px 
 .parte-casa { scroll-margin-top: 84px; }
 .menu-casa .seg { flex-wrap: nowrap; gap: 6px; }
 .menu-casa .seg button { flex: 1 1 0; padding: 0 2px; font-size: 12.5px; min-height: 44px; }
+/* Cose da fare in stile "Mansioni" dell'app Atipica: un giorno alla volta, una scheda per cosa da fare */
+.mansioni { display: flex; flex-direction: column; gap: 10px; }
+.mz-giorno { background: var(--scuro); border-radius: 20px; padding: 8px; }
+.mz-quando { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; flex: 1; min-width: 0; }
+.mz-quando b { font-family: "Lilita One", sans-serif; font-weight: 400; font-size: 22px; color: var(--giallo); line-height: 1.1; }
+.mz-quando .muted { font-size: 13px; }
+.mz-quando .link { min-height: 30px; font-size: 13px; }
+.card.mz { padding: 12px 14px; border-radius: 20px; gap: 6px; }
+.card.mz.fatto { opacity: .6; }
+.card.mz.fatto .mz-titolo { text-decoration: line-through; }
+.card.mz.vuota { align-items: center; text-align: center; }
+.mz-titolo { font-weight: 700; white-space: pre-line; overflow-wrap: anywhere; }
+.mz-targhe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.mz-targhe .targa.mini { margin: 0; }
+.targa.mini.ritardo { background: var(--sabbia); color: var(--scuro); }
+.mz-meta { font-size: 13px; color: var(--tenue); }
+.card.mz details { margin-top: 4px; }
+.card.mz summary { cursor: pointer; }
+.mz-nota { margin: 4px 0 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.mz-azioni { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mz-azioni.link-riga { gap: 18px; margin-top: 2px; }
+.mz-azioni.link-riga .link { min-height: 36px; font-size: 14px; }
+.mz-togli { color: var(--sabbia) !important; }
+.mz-modulo .mz-azioni .btn { flex: 1; }
+.mz-nota-fondo { font-size: 13px; margin: 4px 4px 0; }
+label.spunta-riga { width: auto; height: auto; flex-direction: row; font-size: 14px; }
+.mz-modulo textarea { font: inherit; color: inherit; background: var(--scuro); border: 2px solid rgba(251,247,236,.45); border-radius: 16px; padding: 10px 14px; width: 100%; box-sizing: border-box; resize: vertical; }
+.mz-modulo label.spunta-riga input { width: 22px; min-width: 22px; height: 22px; min-height: 22px; margin: 0; flex: none; }
+.mz-spunta-testo { flex: 1; min-width: 0; }

@@ -978,7 +978,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '62 del 6 dicembre';
+const VERSIONE = '63 del 7 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -4237,7 +4237,9 @@ const giornoScadenza = (iso) => { const o = oggiIso(); if (!iso) return 'Senza s
   return iso < o ? `In ritardo · era per ${giornoBreve(iso)}` : giornoLungo(iso); };
 
 async function schedaCompiti(zona, { responsabile: capo = false, inCima = false } = {}) {
-  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo;
+  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo, giorno = oggiIso(), daTogliere = null;
+  const spostaG = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
+  const giornoDi = (ts) => ts ? new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : null;
   const carica = async () => {
     let mia = null;
     [lista, squadra, mia] = await Promise.all([api.compiti(), squadra.length ? squadra : api.squadra().catch(() => []), capo ? null : api.miaSquadra().catch(() => null)]);
@@ -4246,56 +4248,95 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
   };
   const fai = (b, azione, messaggio) => async () => { b.disabled = true; try { await azione(); if (messaggio) toast(messaggio); await carica(); } catch (e) { errore(e); b.disabled = false; } };
   const io = () => squadra.find((s) => s.io);
+  const datiDi = (c) => ({ id: c.id, titolo: c.titolo, scade_il: c.scade_il, nota: c.nota || '', ripeti: c.ripeti, privato: !!c.privato, assegnato_a: c.assegnato_a, coinvolti: c.coinvolti || [], etichetta: c.etichetta || null });
   const modulo = (c) => {
     const tit = h('input', { type: 'text', value: c ? c.titolo : '', placeholder: 'Es. ordinare i palloni nuovi', maxlength: '200' });
-    const scad = h('input', { type: 'date', value: c && c.scade_il ? c.scade_il : '' });
-    const nota = h('textarea', { rows: '2', placeholder: 'Dettagli (facoltativo)' }, c && c.nota ? c.nota : '');
-    const scelti = c ? [c.assegnato_a, ...(c.coinvolti || [])].filter(Boolean) : (io() ? [io().id] : []);
+    const scad = h('input', { type: 'date', value: c ? (c.scade_il || '') : giorno });
+    const nota = h('textarea', { rows: '3', placeholder: 'Istruzioni, link, testo del messaggio… (facoltativo)' }, c && c.nota ? c.nota : '');
+    const scelti = c ? [c.assegnato_a, ...(c.coinvolti || [])].filter(Boolean) : (filtro === 'mie' && io() ? [io().id] : []);
     const chi = h('div', { class: 'gettoni', role: 'group', 'aria-label': 'Chi lo fa' }, ...squadra.filter((s) => s.attivo).map((s) => {
       const b = h('button', { type: 'button', class: 'gettone', 'aria-pressed': String(scelti.includes(s.id)) }, s.io ? 'Io' : s.nome.split(' ')[0]);
       b.addEventListener('click', () => { const k = scelti.indexOf(s.id); if (k >= 0) scelti.splice(k, 1); else scelti.push(s.id); b.setAttribute('aria-pressed', String(k < 0)); });
       return b; }));
-    const tag = h('select', {}, h('option', { value: '' }, 'Nessuna'), ...ETICHETTE.map((t) => h('option', { value: t, selected: c && c.etichetta === t }, t)));
+    const tag = h('select', {}, h('option', { value: '' }, 'Nessuno'), ...ETICHETTE.map((t) => h('option', { value: t, selected: c && c.etichetta === t }, t)));
     const rip = h('select', {}, ...Object.entries(RIPETI).map(([k, l]) => h('option', { value: k, selected: (c ? c.ripeti : 'no') === k }, l)));
     const priv = h('input', { type: 'checkbox', checked: !!(c && c.privato) });
-    const salva = h('button', { class: 'btn piccolo', type: 'button' }, c ? 'Salva' : 'Aggiungi');
+    const salva = h('button', { class: 'btn', type: 'button' }, 'Salva');
     salva.addEventListener('click', fai(salva, async () => {
       if (!tit.value.trim()) throw new Error('Scrivi cosa c\'è da fare');
       await api.compitoSalva({ id: c ? c.id : null, titolo: tit.value.trim(), scade_il: scad.value || null, nota: nota.value.trim(), ripeti: rip.value, privato: priv.checked,
         assegnato_a: priv.checked || !responsabile ? (io() ? io().id : null) : (scelti[0] || null), coinvolti: priv.checked || !responsabile ? [] : scelti.slice(1), etichetta: tag.value || null });
       aperto = null;
-    }, c ? 'Salvato.' : 'Aggiunto.'));
-    return h('div', { class: 'riga' }, campo('Cosa c\'è da fare', tit), campo('Entro', scad),
-      responsabile ? h('div', {}, h('p', { class: 'etichetta-campo' }, 'Chi lo fa (tocca una o più persone; nessuna = tutta la squadra)'), chi) : null, campo('Argomento', tag), campo('Si ripete', rip),
-      h('label', { class: 'spunta-riga' }, priv, ' Solo per me: non lo vede nessun altro (es. impegni della Serie A)'), campo('Note', nota),
-      h('div', { class: 'azione' }, salva, h('button', { class: 'link', type: 'button', onclick: () => { aperto = null; dipingi(); } }, 'Annulla')));
+    }, c ? 'Salvata.' : 'Aggiunta.'));
+    return h('section', { class: 'card mz-modulo' }, h('h2', {}, c ? 'Modifica' : 'Nuova cosa da fare'), campo('Cosa c\'è da fare', tit), campo('Dettagli', nota),
+      responsabile ? h('div', {}, h('p', { class: 'etichetta-campo' }, 'Per chi (tocca una o più persone; nessuna = tutta la squadra)'), chi) : null,
+      campo('Giorno (vuoto = quando puoi)', scad), campo('Si ripete', rip), campo('Argomento', tag),
+      h('label', { class: 'spunta-riga' }, priv, h('span', { class: 'mz-spunta-testo' }, 'Solo per me: non lo vede nessun altro (es. impegni della Serie A)')),
+      h('div', { class: 'mz-azioni' }, salva, h('button', { class: 'btn vuoto', type: 'button', onclick: () => { aperto = null; dipingi(); } }, 'Annulla')));
   };
-  const riga = (c) => {
+  // le cose da fare del giorno scelto: quelle di quel giorno + (oggi) quelle in ritardo e quelle senza data
+  const delGiorno = () => {
+    const o = oggiIso(), out = [];
+    for (const c of lista) {
+      const chiOk = filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio;
+      if (!chiOk || (tema && c.etichetta !== tema)) continue;
+      const fattoG = giornoDi(c.fatto_il);
+      if (c.scade_il === giorno) out.push({ c, fatto: !!c.fatto_il });
+      else if (giorno === o && !c.fatto_il && c.scade_il && c.scade_il < o) out.push({ c, ritardo: true });
+      else if (giorno === o && c.fatto_il && fattoG === o && c.scade_il && c.scade_il < o) out.push({ c, fatto: true });
+      else if (giorno === o && !c.scade_il && (!c.fatto_il || fattoG === o)) out.push({ c, senzaData: true, fatto: !!c.fatto_il });
+    }
+    const ord = (x) => x.ritardo ? 0 : x.senzaData ? 2 : 1;
+    return out.sort((a, b) => (!!a.fatto - !!b.fatto) || ord(a) - ord(b) || a.c.titolo.localeCompare(b.c.titolo, 'it'));
+  };
+  const voce = (x) => {
+    const c = x.c, fatto = !!x.fatto;
     if (aperto === c.id) return modulo(c);
-    const fatto = !!c.fatto_il;
-    const spunta = h('button', { class: fatto ? 'spunta-tonda fatta' : 'spunta-tonda', type: 'button', 'aria-label': fatto ? 'Segna da fare' : 'Segna fatto' }, fatto ? '✓' : '');
-    spunta.addEventListener('click', fai(spunta, () => api.compitoFatto(c.id, !fatto), fatto ? 'Rimesso tra le cose da fare.' : c.ripeti !== 'no' ? 'Fatto. Il prossimo è già in lista.' : 'Fatto!'));
+    const spunta = h('button', { class: fatto ? 'spunta-tonda fatta' : 'spunta-tonda', type: 'button', 'aria-label': fatto ? 'Segna da fare' : 'Segna fatta' }, fatto ? '✓' : '');
+    spunta.addEventListener('click', fai(spunta, () => api.compitoFatto(c.id, !fatto), fatto ? 'Rimessa tra le cose da fare.' : c.ripeti !== 'no' ? 'Fatta. La prossima è già in lista.' : 'Fatta!'));
     const persone = [c.assegnato_nome, ...(c.coinvolti_nomi || [])].filter(Boolean).map((n) => n.split(' ')[0]);
-    const dettagli = [persone.length > 1 || (persone.length && !c.mio) ? persone.join(', ') : null, c.assegnato_a ? null : 'Tutta la squadra', c.ripeti !== 'no' ? RIPETI[c.ripeti] : null, c.privato ? 'Solo per te' : null, c.automatico ? 'Aggiunto dall\'app' : null].filter(Boolean).join(' · ');
+    const targhe = [
+      x.ritardo ? h('span', { class: 'targa mini ritardo' }, `dal ${giornoBreve(c.scade_il)}`) : null,
+      c.etichetta ? h('span', { class: 'targa mini' }, c.etichetta) : null,
+      c.automatico ? h('span', { class: 'targa mini vuota' }, 'dall\'app') : null,
+      c.ripeti !== 'no' ? h('span', { class: 'mz-meta' }, RIPETI[c.ripeti].toLowerCase()) : null,
+      x.senzaData ? h('span', { class: 'mz-meta' }, 'quando puoi') : null,
+      c.assegnato_a ? (persone.length > 1 || (persone.length && !c.mio) ? h('span', { class: 'mz-meta' }, '· ' + persone.join(', ')) : null) : h('span', { class: 'mz-meta' }, '· tutta la squadra'),
+      c.privato ? h('span', { class: 'mz-meta' }, '· solo per te') : null].filter(Boolean);
     const puoi = responsabile || c.scritto_da_me, puoiTogliere = capo || c.scritto_da_me;
-    return h('div', { class: fatto ? 'riga compito fatto' : 'riga compito' }, h('div', { class: 'compito-testa' }, spunta,
-      h('div', {}, c.etichetta ? h('span', { class: 'targa mini' }, c.etichetta) : null, h('b', {}, c.titolo), h('p', { class: c.in_ritardo ? 'allerta' : 'muted' }, giornoScadenza(c.scade_il)), dettagli ? h('p', { class: 'muted' }, dettagli) : null, c.nota ? h('p', {}, c.nota) : null)),
-      puoi && !fatto ? h('div', { class: 'in-linea' }, h('button', { class: 'link', type: 'button', onclick: () => { aperto = c.id; dipingi(); } }, 'Modifica'),
-        puoiTogliere ? (() => { const b = h('button', { class: 'link', type: 'button' }, 'Elimina'); b.addEventListener('click', () => { if (confirm(`Eliminare "${c.titolo}"?`)) fai(b, () => api.compitoElimina(c.id), 'Eliminato.')(); }); return b; })() : null) : null);
+    const azioni = [];
+    if (puoi && !fatto) {
+      azioni.push(h('button', { class: 'link', type: 'button', onclick: () => { aperto = c.id; daTogliere = null; dipingi(); } }, 'Modifica'));
+      if (c.ripeti === 'no') { const b = h('button', { class: 'link', type: 'button' }, 'Domani');
+        b.addEventListener('click', fai(b, () => api.compitoSalva({ ...datiDi(c), scade_il: spostaG(giorno > oggiIso() ? giorno : oggiIso(), 1) }), 'Spostata a domani.')); azioni.push(b); }
+    }
+    if (puoiTogliere) { const b = h('button', { class: 'link mz-togli', type: 'button' }, daTogliere === c.id ? 'Tocca ancora per eliminare' : 'Elimina');
+      b.addEventListener('click', () => { if (daTogliere !== c.id) { daTogliere = c.id; return dipingi(); } daTogliere = null; fai(b, () => api.compitoElimina(c.id), 'Eliminata.')(); }); azioni.push(b); }
+    return h('div', { class: fatto ? 'card mz fatto' : 'card mz' }, h('div', { class: 'compito-testa' }, spunta,
+      h('div', {}, h('div', { class: 'mz-titolo' }, c.titolo), targhe.length ? h('div', { class: 'mz-targhe' }, ...targhe) : null,
+        c.nota ? h('details', { open: String(c.nota).length < 160 }, h('summary', { class: 'mz-meta' }, 'Dettagli'), h('p', { class: 'mz-nota' }, c.nota)) : null,
+        azioni.length ? h('div', { class: 'mz-azioni link-riga' }, ...azioni) : null)));
   };
   const dipingi = () => {
-    const scelti = lista.filter((c) => (filtro === 'fatte' ? c.fatto_il : !c.fatto_il && (filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio)) && (!tema || c.etichetta === tema));
+    const o = oggiIso(), L = delGiorno(), aperte = L.filter((x) => !x.fatto).length, fatte = L.length - aperte;
     const temi = [...new Set(lista.map((c) => c.etichetta).filter(Boolean))];
-    const ritardi = lista.filter((c) => !c.fatto_il && c.in_ritardo && (filtro === 'squadra' ? !c.mio : c.mio)).length;
-    const voci = responsabile ? { mie: 'Le mie', squadra: 'Degli altri', tutte: 'Tutte', fatte: 'Fatte' } : { mie: 'Le mie', fatte: 'Fatte' };
-    zona.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'),
-      scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Quali'),
-      temi.length > 1 ? h('select', { 'aria-label': 'Argomento', onchange: (e) => { tema = e.target.value; dipingi(); } }, h('option', { value: '' }, 'Tutti gli argomenti'), ...temi.map((t) => h('option', { value: t, selected: t === tema }, t))) : null,
-      filtro !== 'fatte' && ritardi ? h('p', { class: 'allerta' }, ritardi === 1 ? '1 in ritardo' : `${ritardi} in ritardo`) : null,
-      inCima && filtro === 'mie' ? (() => { const o = oggiIso(); const n = lista.filter((c) => c.mio && !c.fatto_il && c.scade_il && c.scade_il <= o).length; return n ? h('p', { class: 'ok' }, n === 1 ? '👉 1 cosa da fare per oggi' : `👉 ${n} cose da fare per oggi`) : null; })() : null,
-      aperto === 'nuovo' ? modulo(null) : h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: () => { aperto = 'nuovo'; dipingi(); } }, '+ Aggiungi una cosa da fare'),
-      h('div', { class: 'lista' }, ...(scelti.length ? scelti.map(riga) : [h('p', { class: 'muted' }, filtro === 'fatte' ? 'Niente di fatto negli ultimi 14 giorni.' : filtro === 'squadra' ? 'La squadra non ha niente in sospeso.' : 'Niente da fare. 🎉')])),
-      h('p', { class: 'muted' }, responsabile ? 'Ognuno riceve ogni mattina un\'email con le sue cose di oggi e di domani, e una subito quando gli affidi qualcosa.' : 'Ogni mattina ti arriva un\'email con le cose di oggi e di domani.')));
+    const voci = responsabile ? { mie: 'Io', squadra: 'Gli altri', tutte: 'Tutti' } : null;
+    const nomeG = giorno === o ? 'Oggi' : giorno === spostaG(o, 1) ? 'Domani' : giorno === spostaG(o, -1) ? 'Ieri' : giornoLungo(giorno).split(' ')[0];
+    const vai = (n) => () => { giorno = n === 0 ? o : spostaG(giorno, n); aperto = null; daTogliere = null; dipingi(); };
+    zona.replaceChildren(h('div', { class: 'mansioni' },
+      h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'),
+        voci ? scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Di chi') : null,
+        temi.length > 1 ? h('select', { 'aria-label': 'Argomento', onchange: (e) => { tema = e.target.value; dipingi(); } }, h('option', { value: '' }, 'Tutti gli argomenti'), ...temi.map((t) => h('option', { value: t, selected: t === tema }, t))) : null,
+        h('div', { class: 'giorni mz-giorno' }, h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Giorno prima', onclick: vai(-1) }, '‹'),
+          h('div', { class: 'mz-quando' }, h('b', {}, nomeG.charAt(0).toUpperCase() + nomeG.slice(1)), h('span', { class: 'muted' }, giornoLungo(giorno)),
+            giorno !== o ? h('button', { class: 'link', type: 'button', onclick: vai(0) }, 'Torna a oggi') : null),
+          h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Giorno dopo', onclick: vai(1) }, '›')),
+        h('p', { class: aperte ? 'muted' : 'ok' }, aperte ? h('span', {}, h('b', {}, String(aperte)), ' da fare', fatte ? ` · ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : '') : (L.length ? `Tutto fatto ✓ · ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : 'Tutto fatto ✓')),
+        aperto === 'nuovo' ? null : h('button', { class: 'btn', type: 'button', onclick: () => { aperto = 'nuovo'; daTogliere = null; dipingi(); } }, '+ Nuova cosa da fare')),
+      aperto === 'nuovo' ? modulo(null) : null,
+      ...(L.length ? L.map(voce) : [h('section', { class: 'card mz vuota' }, h('p', { class: 'muted' }, 'Niente da fare in questo giorno. 🏐'))]),
+      h('p', { class: 'muted mz-nota-fondo' }, 'Quelle con un giorno, se restano da fare, compaiono anche nei giorni dopo come "in ritardo". Quelle che si ripetono tornano da sole. ' +
+        (responsabile ? 'Ognuno riceve ogni mattina un\'email con le sue cose di oggi e di domani, e una subito quando gli affidi qualcosa.' : 'Ogni mattina ti arriva un\'email con le cose di oggi e di domani.'))));
   };
   zona.replaceChildren(h('p', { class: 'muted' }, 'Carico le cose da fare…'));
   try { await carica(); } catch (e) { console.error(e); zona.replaceChildren(); }
