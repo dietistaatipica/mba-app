@@ -271,3 +271,8 @@ label.spunta-riga { width: auto; height: auto; flex-direction: row; font-size: 1
 .mz-modulo textarea { font: inherit; color: inherit; background: var(--scuro); border: 2px solid rgba(251,247,236,.45); border-radius: 16px; padding: 10px 14px; width: 100%; box-sizing: border-box; resize: vertical; }
 .mz-modulo label.spunta-riga input { width: 22px; min-width: 22px; height: 22px; min-height: 22px; margin: 0; flex: none; }
 .mz-spunta-testo { flex: 1; min-width: 0; }
+/* Cambia allenatore: due scelte grandi da toccare */
+.azione .scelte{display:flex;flex-direction:column;gap:8px;margin:8px 0 12px}
+.azione label.scelta{flex-direction:row;align-items:center;gap:12px;padding:12px 14px;border:2px solid rgba(255,255,255,.35);border-radius:14px;font-weight:700;cursor:pointer;color:inherit;background:transparent}
+.azione label.scelta:has(input:checked){border-color:#f9db8f;background:rgba(249,219,143,.12)}
+.azione label.scelta input{width:22px;height:22px;margin:0;flex:none;accent-color:#f9db8f}
