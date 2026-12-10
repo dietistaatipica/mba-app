@@ -25,6 +25,7 @@ function apiVera() {
     async annullaLezione(gruppo, giorno, motivo) { ok(await sb.rpc('annulla_lezione', { gruppo, giorno_lezione: giorno, motivo })); },
     async ripristinaLezione(gruppo, giorno) { ok(await sb.rpc('ripristina_lezione', { gruppo, giorno_lezione: giorno })); },
     async chiHaRecuperi(giorno) { return ok(await sb.rpc('chi_ha_recuperi', { giorno_lezione: giorno })); },
+    async cambiaAllenatore(gruppo, giorno, allenatore, sempre) { ok(await sb.rpc('cambia_allenatore_lezione', { gruppo, giorno_lezione: giorno, allenatore: allenatore || null, sempre: !!sempre })); },
     async recuperoAMano(iscritto, gruppo, giorno) { ok(await sb.rpc('recupero_a_mano', { iscritto, gruppo, giorno_lezione: giorno })); },
     async cercaPerLezione(testo) { return ok(await sb.rpc('cerca_per_lezione', { testo })) || []; },
     async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { ok(await sb.rpc('aggiungi_per_un_giorno', { iscritto, gruppo, giorno_lezione: giorno })); },
@@ -430,7 +431,7 @@ function apiDemo() {
     { id: 'q2', gruppo: 'g2', giorno: giornoFeriale, iscritto_id: 'r-2', nome: 'Stefano', cognome: 'Orlandi', livello: 'game', priorita: false, t: 2 }];
   const demoOspiti = {}, demoChiRecupera = [{ id: 'r-1', nome: 'Martina', cognome: 'Bassi', livello: 'game', quanti: 1 }, { id: 'r-2', nome: 'Stefano', cognome: 'Orlandi', livello: 'game', quanti: 2 }];
   const demoCercati = demoChiRecupera.concat([{ id: 'x1', nome: 'Sara', cognome: 'Bianchi', livello: 'game' }, { id: 'x2', nome: 'Luca', cognome: 'Conti', livello: 'skill' }]);
-  const demoPresenze = {}, demoSalvate = {}, demoAvvisi = new Set(), demoRecuperi = [], demoAnnulli = {}, demoCompensi = {}, demoCert = { valido: '2026-11-10', attesa: false };
+  const demoPresenze = {}, demoSalvate = {}, demoAvvisi = new Set(), demoRecuperi = [], demoAnnulli = {}, demoAllenatore = {}, demoTitolare = {}, demoCompensi = {}, demoCert = { valido: '2026-11-10', attesa: false };
   let demoVoci = [{ id: 'v1', coach_id: 'c1', giorno: dataISO(new Date()), importo: 60, descrizione: 'Torneo di Halloween' }];
   const demoSquadra = [{ id: 'k1', nome: 'Davis', email: 'mutinabeachacademy@gmail.com', cosa_fa: 'Allenatore', allenatore: true, attivo: true, io: true, in_app: true, segreteria: false },
     { id: 'k2', nome: 'Biga', email: 'biga@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false },
@@ -514,6 +515,10 @@ function apiDemo() {
     async caricaCertificato(_f, _t, scadenza) { demoCert.attesa = true; if (scadenza) demoCert.valido = scadenza; },
     async annullaLezione(gruppo, giorno, motivo) { demoAnnulli[giorno + gruppo] = motivo; },
     async ripristinaLezione(gruppo, giorno) { delete demoAnnulli[giorno + gruppo]; },
+    async cambiaAllenatore(gruppo, giorno, allenatore, sempre) {
+      const nomi = { c1: 'Davis', c2: 'Biga', c3: 'Claudio' }; const nome = nomi[allenatore] || allenatore || null;
+      if (sempre) { demoTitolare[gruppo] = nome; Object.keys(demoAllenatore).filter((k) => k.endsWith(gruppo) && k >= giorno && demoAllenatore[k] === nome).forEach((k) => delete demoAllenatore[k]); }
+      else demoAllenatore[giorno + gruppo] = nome; },
     async chiHaRecuperi() { return demoChiRecupera.filter((x) => x.quanti > 0); },
     async cercaPerLezione(testo) { const t = String(testo || '').toLowerCase(); return t.length < 2 ? [] : demoCercati.filter((x) => `${x.cognome} ${x.nome}`.toLowerCase().includes(t)).slice(0, 12); },
     async aggiungiPerUnGiorno(iscritto, gruppo, giorno) { const x = demoCercati.find((y) => y.id === iscritto) || { id: iscritto, nome: 'Ospite', cognome: '' };
@@ -607,8 +612,9 @@ function apiDemo() {
       const base = [{ gruppo_id: 'g1', codice: 'G29', campo: 'Campo 2', inizia: '18:30', finisce: '20:00', formula: 'my6', livello: 'game', posti: 6, coach: 'Davis', n: 6 },
         { gruppo_id: 'g2', codice: 'G22', campo: 'Campo 1', inizia: '20:00', finisce: '21:30', formula: 'standard', livello: 'competition', posti: 10, coach: 'Davis', n: 10 },
         { gruppo_id: 'g3', codice: 'G39', campo: 'Campo 3', inizia: '18:30', finisce: '20:00', formula: 'standard', livello: 'skill', posti: 10, coach: 'Claudio', n: 9 }];
+      base.forEach((g) => { if (demoTitolare[g.gruppo_id]) g.coach = demoTitolare[g.gruppo_id]; });
       const mio = (g) => ruolo === 'admin' || g.coach === 'Davis';
-      const gruppi = dow === 0 || dow === 6 ? [] : base.filter((g) => tutti || ruolo === 'admin' || mio(g)).map((g) => ({ ...g, sede_id: 'modena', mio: mio(g), mio_gruppo: g.coach === 'Davis', titolare: g.coach === 'Davis', iniziata: giorno < dataISO(new Date()), motivo: demoAnnulli[giorno + g.gruppo_id] || null, sostituto: null,
+      const gruppi = dow === 0 || dow === 6 ? [] : base.filter((g) => tutti || ruolo === 'admin' || mio(g)).map((g) => ({ ...g, sede_id: 'modena', mio: mio(g), mio_gruppo: g.coach === 'Davis', titolare: g.coach === 'Davis', iniziata: giorno < dataISO(new Date()), motivo: demoAnnulli[giorno + g.gruppo_id] || null, sostituto: demoAllenatore[giorno + g.gruppo_id] && demoAllenatore[giorno + g.gruppo_id] !== g.coach ? demoAllenatore[giorno + g.gruppo_id] : null,
         sostituzione: (() => { const s = demoSost.find((x) => x.gruppo_id === g.gruppo_id && x.giorno === giorno); return s ? { id: s.id, stato: s.stato, chiesta_da: s.chiesta_da, mia: s.mia } : null; })(),
         in_coda: demoCoda.filter((x) => x.gruppo === g.gruppo_id && x.giorno === giorno).length,
         stato: demoAnnulli[giorno + g.gruppo_id] ? 'annullata' : demoPresenze[giorno + g.gruppo_id] ? 'svolta' : 'prevista', salvate_il: demoSalvate[giorno + g.gruppo_id] || null,
@@ -978,7 +984,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '63 del 7 dicembre';
+const VERSIONE = '64 del 10 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2138,10 +2144,10 @@ function azioniLezione(g, giorno, dopo) {
   const base = () => {
     const pezzi = [];
     const s = g.sostituzione;
-    if (g.sostituto) pezzi.push(h('p', { class: 'ok' }, `Sostituzione: la tiene ${g.sostituto}.`));
+    if (g.sostituto) pezzi.push(h('p', { class: 'ok' }, `Questa lezione la tiene ${g.sostituto}${g.coach && g.coach !== g.sostituto ? ` (al posto di ${g.coach})` : ''}.`));
     else if (s && s.stato === 'richiesta') pezzi.push(h('p', { class: 'allerta' }, `Sostituzione chiesta da ${s.chiesta_da}: nessuno ha ancora accettato.`));
     if (s && s.mia && !g.iniziata) { const b = h('button', { class: 'link', type: 'button' }, 'Ritira la richiesta di sostituzione'); b.addEventListener('click', fai(b, () => api.ritiraSostituzione(s.id), 'Richiesta ritirata.')); pezzi.push(b); }
-    if (!s && g.titolare && !g.iniziata) { const b = h('button', { class: 'link', type: 'button' }, 'Chiedi una sostituzione'); b.addEventListener('click', fai(b, () => api.chiediSostituzione(g.gruppo_id, giorno), 'Richiesta inviata ai colleghi.')); pezzi.push(b); }
+    if (!s && !g.sostituto && g.titolare && !g.iniziata) { const b = h('button', { class: 'link', type: 'button' }, 'Chiedi una sostituzione'); b.addEventListener('click', fai(b, () => api.chiediSostituzione(g.gruppo_id, giorno), 'Richiesta inviata ai colleghi.')); pezzi.push(b); }
     if (g.mio && !g.salvate_il) pezzi.push(h('button', { class: 'link', type: 'button', onclick: () => {
       const motivo = h('input', { type: 'text', maxlength: 80, placeholder: 'Es. pioggia' });
       const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Conferma annullamento');
@@ -2150,6 +2156,27 @@ function azioniLezione(g, giorno, dopo) {
         h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(...base()) }, 'Indietro'));
     } }, 'Annulla la lezione (pioggia o altro)'));
     if (lezioniDaResponsabile) pezzi.push(h('button', { class: 'link', type: 'button', onclick: () => { const box = zona.closest('.pagina'); const prima = [...box.childNodes]; schedaCompleta(box, g.gruppo_id, giorno, async () => box.replaceChildren(...prima)).catch(errore); } }, 'Vedi tutto'));
+    if (lezioniDaResponsabile) pezzi.push(h('button', { class: 'link', type: 'button', onclick: async () => {
+      zona.replaceChildren(h('p', { class: 'muted' }, 'Carico gli allenatori…'));
+      let tutti = [];
+      try { tutti = (await api.admin.allenatori()).filter((c) => c.attivo !== false); } catch (e) { errore(e); zona.replaceChildren(...base()); return; }
+      const ora = g.sostituto || g.coach;
+      const sel = h('select', { 'aria-label': 'Nuovo allenatore' }, h('option', { value: '' }, 'Scegli l\'allenatore'),
+        ...tutti.map((c) => h('option', { value: c.id }, c.nome + (c.nome === ora ? ' (adesso)' : ''))));
+      const quando = (v, testo, sel0) => { const r = h('input', { type: 'radio', name: 'quando-' + g.gruppo_id, value: v }); r.checked = !!sel0; return h('label', { class: 'scelta' }, r, ' ', testo); };
+      const scelte = h('div', { class: 'scelte' }, quando('una', `Solo questa lezione (${giornoBreve(giorno)})`, true), quando('sempre', 'Da questa lezione in poi (cambia l\'allenatore del gruppo)'));
+      const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Cambia allenatore');
+      si.addEventListener('click', async () => {
+        if (!sel.value) { toast('Scegli l\'allenatore.'); return; }
+        const sempre = scelte.querySelector('input:checked').value === 'sempre';
+        const nome = (tutti.find((c) => c.id === sel.value) || {}).nome || '';
+        await fai(si, () => api.cambiaAllenatore(g.gruppo_id, giorno, sel.value, sempre), sempre ? `${nomeGruppo(g)}: da ora l'allenatore è ${nome}.` : `${nomeGruppo(g)}: questa lezione la tiene ${nome}.`)();
+      });
+      const togli = g.sostituto ? h('button', { class: 'link', type: 'button' }, `Rimetti ${g.coach || 'l\'allenatore del gruppo'} per questa lezione`) : null;
+      if (togli) togli.addEventListener('click', fai(togli, () => api.cambiaAllenatore(g.gruppo_id, giorno, null, false), `${nomeGruppo(g)}: torna l'allenatore del gruppo.`));
+      zona.replaceChildren(h('p', { class: 'muted' }, `Adesso: ${ora || 'nessun allenatore'}. Il compenso della lezione va a chi la tiene. Le lezioni già fatte restano a chi le ha tenute.`),
+        campo('Nuovo allenatore', sel), scelte, si, togli, h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(...base()) }, 'Indietro'));
+    } }, 'Cambia allenatore'));
     if (lezioniDaResponsabile && !g.iniziata) pezzi.push(h('button', { class: 'link', type: 'button', onclick: async () => {
       zona.replaceChildren(h('p', { class: 'muted' }, 'Carico chi ha recuperi…'));
       let chi = [];
