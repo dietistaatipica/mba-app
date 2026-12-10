@@ -25,6 +25,7 @@ function apiVera() {
     async annullaLezione(gruppo, giorno, motivo) { ok(await sb.rpc('annulla_lezione', { gruppo, giorno_lezione: giorno, motivo })); },
     async ripristinaLezione(gruppo, giorno) { ok(await sb.rpc('ripristina_lezione', { gruppo, giorno_lezione: giorno })); },
     async chiHaRecuperi(giorno) { return ok(await sb.rpc('chi_ha_recuperi', { giorno_lezione: giorno })); },
+    async allenatoriPerLezione() { return ok(await sb.rpc('allenatori_per_lezione')); },
     async cambiaAllenatore(gruppo, giorno, allenatore, sempre) { ok(await sb.rpc('cambia_allenatore_lezione', { gruppo, giorno_lezione: giorno, allenatore: allenatore || null, sempre: !!sempre })); },
     async recuperoAMano(iscritto, gruppo, giorno) { ok(await sb.rpc('recupero_a_mano', { iscritto, gruppo, giorno_lezione: giorno })); },
     async cercaPerLezione(testo) { return ok(await sb.rpc('cerca_per_lezione', { testo })) || []; },
@@ -515,7 +516,9 @@ function apiDemo() {
     async caricaCertificato(_f, _t, scadenza) { demoCert.attesa = true; if (scadenza) demoCert.valido = scadenza; },
     async annullaLezione(gruppo, giorno, motivo) { demoAnnulli[giorno + gruppo] = motivo; },
     async ripristinaLezione(gruppo, giorno) { delete demoAnnulli[giorno + gruppo]; },
+    async allenatoriPerLezione() { return [{ id: 'c2', nome: 'Biga' }, { id: 'c3', nome: 'Claudio' }, { id: 'c1', nome: 'Davis' }]; },
     async cambiaAllenatore(gruppo, giorno, allenatore, sempre) {
+      if (sempre && ruolo !== 'admin') throw new Error('Solo il responsabile può cambiare l\'allenatore del gruppo');
       const nomi = { c1: 'Davis', c2: 'Biga', c3: 'Claudio' }; const nome = nomi[allenatore] || allenatore || null;
       if (sempre) { demoTitolare[gruppo] = nome; Object.keys(demoAllenatore).filter((k) => k.endsWith(gruppo) && k >= giorno && demoAllenatore[k] === nome).forEach((k) => delete demoAllenatore[k]); }
       else demoAllenatore[giorno + gruppo] = nome; },
@@ -984,7 +987,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '64 del 10 dicembre';
+const VERSIONE = '65 del 10 dicembre';
 const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
@@ -2156,25 +2159,27 @@ function azioniLezione(g, giorno, dopo) {
         h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(...base()) }, 'Indietro'));
     } }, 'Annulla la lezione (pioggia o altro)'));
     if (lezioniDaResponsabile) pezzi.push(h('button', { class: 'link', type: 'button', onclick: () => { const box = zona.closest('.pagina'); const prima = [...box.childNodes]; schedaCompleta(box, g.gruppo_id, giorno, async () => box.replaceChildren(...prima)).catch(errore); } }, 'Vedi tutto'));
-    if (lezioniDaResponsabile) pezzi.push(h('button', { class: 'link', type: 'button', onclick: async () => {
+    if (lezioniDaResponsabile || (g.mio && !g.salvate_il)) pezzi.push(h('button', { class: 'link', type: 'button', onclick: async () => {
+      const resp = lezioniDaResponsabile;
       zona.replaceChildren(h('p', { class: 'muted' }, 'Carico gli allenatori…'));
       let tutti = [];
-      try { tutti = (await api.admin.allenatori()).filter((c) => c.attivo !== false); } catch (e) { errore(e); zona.replaceChildren(...base()); return; }
+      try { tutti = await api.allenatoriPerLezione(); } catch (e) { errore(e); zona.replaceChildren(...base()); return; }
       const ora = g.sostituto || g.coach;
       const sel = h('select', { 'aria-label': 'Nuovo allenatore' }, h('option', { value: '' }, 'Scegli l\'allenatore'),
         ...tutti.map((c) => h('option', { value: c.id }, c.nome + (c.nome === ora ? ' (adesso)' : ''))));
       const quando = (v, testo, sel0) => { const r = h('input', { type: 'radio', name: 'quando-' + g.gruppo_id, value: v }); r.checked = !!sel0; return h('label', { class: 'scelta' }, r, ' ', testo); };
-      const scelte = h('div', { class: 'scelte' }, quando('una', `Solo questa lezione (${giornoBreve(giorno)})`, true), quando('sempre', 'Da questa lezione in poi (cambia l\'allenatore del gruppo)'));
+      const scelte = resp ? h('div', { class: 'scelte' }, quando('una', `Solo questa lezione (${giornoBreve(giorno)})`, true), quando('sempre', 'Da questa lezione in poi (cambia l\'allenatore del gruppo)'))
+        : h('p', { class: 'hand piccolo' }, `SOLO LA LEZIONE DEL ${giornoBreve(giorno).toUpperCase()}`);
       const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Cambia allenatore');
       si.addEventListener('click', async () => {
         if (!sel.value) { toast('Scegli l\'allenatore.'); return; }
-        const sempre = scelte.querySelector('input:checked').value === 'sempre';
+        const sempre = resp && scelte.querySelector('input:checked').value === 'sempre';
         const nome = (tutti.find((c) => c.id === sel.value) || {}).nome || '';
         await fai(si, () => api.cambiaAllenatore(g.gruppo_id, giorno, sel.value, sempre), sempre ? `${nomeGruppo(g)}: da ora l'allenatore è ${nome}.` : `${nomeGruppo(g)}: questa lezione la tiene ${nome}.`)();
       });
       const togli = g.sostituto ? h('button', { class: 'link', type: 'button' }, `Rimetti ${g.coach || 'l\'allenatore del gruppo'} per questa lezione`) : null;
       if (togli) togli.addEventListener('click', fai(togli, () => api.cambiaAllenatore(g.gruppo_id, giorno, null, false), `${nomeGruppo(g)}: torna l'allenatore del gruppo.`));
-      zona.replaceChildren(h('p', { class: 'muted' }, `Adesso: ${ora || 'nessun allenatore'}. Il compenso della lezione va a chi la tiene. Le lezioni già fatte restano a chi le ha tenute.`),
+      zona.replaceChildren(h('p', { class: 'muted' }, `Adesso: ${ora || 'nessun allenatore'}. Il compenso della lezione va a chi la tiene.${resp ? ' Le lezioni già fatte restano a chi le ha tenute.' : ''} Chi entra e chi viene sostituito ricevono un avviso${resp ? '' : ', e anche il responsabile'}.`),
         campo('Nuovo allenatore', sel), scelte, si, togli, h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(...base()) }, 'Indietro'));
     } }, 'Cambia allenatore'));
     if (lezioniDaResponsabile && !g.iniziata) pezzi.push(h('button', { class: 'link', type: 'button', onclick: async () => {
