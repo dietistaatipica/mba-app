@@ -59,8 +59,15 @@ async function accedi(): Promise<string> {
   let d: any;
   try { d = await asi("/login", { metodo: "POST", corpo: { username: Deno.env.get("ASI_USERNAME"), password: Deno.env.get("ASI_PASSWORD") } }); }
   catch (e) { throw new Error(`Accesso ad ASI non riuscito: controlla ASI_API_URL, ASI_USERNAME e ASI_PASSWORD (${e instanceof Error ? e.message.slice(0, 80) : "errore"})`); }
-  if (!d?.JWT || String(d.auth) !== "true") throw new Error("ASI non ha accettato nome utente e password");
-  return String(d.JWT);
+  // Il codice di accesso può arrivare con nomi diversi; nell'errore si dicono solo i NOMI dei campi e l'esito, mai il contenuto.
+  const token = d?.JWT ?? d?.jwt ?? d?.token ?? d?.access_token ?? d?.data?.JWT ?? d?.data?.token;
+  const negato = d?.auth === false || String(d?.auth) === "false";
+  if (!token || negato) {
+    const campi = d && typeof d === "object" ? Object.keys(d).join(", ") : typeof d;
+    const msg = String(d?.message ?? d?.msg ?? d?.error ?? "").slice(0, 120);
+    throw new Error(`ASI non ha accettato nome utente e password (esito: ${d?.auth ?? "?"}; campi nella risposta: ${campi || "nessuno"}${msg ? `; messaggio: ${msg}` : ""})`);
+  }
+  return String(token);
 }
 // deno-lint-ignore no-explicit-any
 async function cercaTessera(jwt: string, dati: any): Promise<string | null> {
