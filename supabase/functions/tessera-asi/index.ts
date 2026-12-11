@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
     const { data: { user } } = await utente.auth.getUser();
     if (!user) return json(req, { error: "Accesso scaduto: entra di nuovo." }, 401);
     const { azione, iscritto } = await req.json();
-    if (!["prova", "controlla", "anteprima", "crea", "importa"].includes(azione)) return json(req, { error: "Richiesta non valida." }, 400);
+    if (!["prova", "elenchi", "controlla", "anteprima", "crea", "importa"].includes(azione)) return json(req, { error: "Richiesta non valida." }, 400);
     // Solo il responsabile: queste letture falliscono per chiunque altro.
     const { data: stato, error: e0 } = await utente.rpc("asi_stato");
     if (e0) return json(req, { error: /responsabile/i.test(e0.message) ? "Solo il responsabile può usare il tesseramento ASI." : `Va eseguito il file 25 su Supabase (${e0.message}).` }, 403);
@@ -98,6 +98,13 @@ Deno.serve(async (req) => {
       const d = await asi("/tesseramento/discipline?name=beach", { jwt });
       // deno-lint-ignore no-explicit-any
       return json(req, { ok: true, discipline: (Array.isArray(d) ? d : []).slice(0, 20).map((x: any) => ({ id: x.id, disciplina: x.disciplina })) });
+    }
+
+    // Solo lettura: gli elenchi di ASI (qualifiche, tipi di tessera) per scegliere le impostazioni giuste.
+    if (azione === "elenchi") {
+      const jwt = await accedi();
+      const prova = async (percorso: string) => { try { const d = await asi(percorso, { jwt }); return Array.isArray(d) ? d.slice(0, 40) : Array.isArray(d?.data) ? d.data.slice(0, 40) : d; } catch (e) { return { errore: e instanceof Error ? e.message.slice(0, 120) : "errore" }; } };
+      return json(req, { qualifiche: await prova("/tesseramento/qualifiche"), tipi_tessera: await prova("/tesseramento/tipi_tessera"), tipologie: await prova("/tesseramento/tipologie_tessera") });
     }
 
     if (azione === "importa") {
