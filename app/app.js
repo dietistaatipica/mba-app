@@ -14,6 +14,10 @@ function apiVera() {
     async sessione() { return (await sb.auth.getSession()).data.session; },
     async mandaCodice(email) { ok(await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })); },
     async verificaCodice(email, token) { ok(await sb.auth.verifyOtp({ email, token, type: 'email' })); },
+    async entraConPin(email, pin) { const r = await sb.auth.signInWithPassword({ email, password: pin }); if (r.error) throw new Error(/invalid/i.test(r.error.message) ? 'Email o PIN sbagliati. Se non hai ancora scelto un PIN, entra con il codice via email.' : r.error.message); },
+    async impostaPin(pin) { const r = await sb.auth.updateUser({ password: pin }); if (r.error) throw new Error(/same/i.test(r.error.message) ? 'È già il tuo PIN.' : /weak|short|length/i.test(r.error.message) ? 'PIN troppo semplice: scegline un altro di 6 cifre.' : r.error.message); },
+    async compitoChecklist(id, voci) { return ok(await sb.rpc('compito_checklist', { compito: id, voci })); },
+    async creaMiaScheda() { return ok(await sb.rpc('crea_mia_scheda')); },
     async esci() { await sb.auth.signOut(); },
     async collega() { return ok(await sb.rpc('collegami')); },
     async io() {
@@ -62,6 +66,11 @@ function apiVera() {
     async impostaSegreteria(email, attiva) { ok(await sb.rpc('imposta_segreteria', { email_data: email, attiva })); },
     async storicoAppalestre() { return ok(await sb.rpc('storico_lezioni_appalestre')) || []; },
     async compensi(mese) { return ok(await sb.rpc('compensi_del_mese', { mese })); },
+    async contatori(mese) { return ok(await sb.rpc('contatori_allenatori', { mese })) || []; },
+    async extraElenco() { return ok(await sb.rpc('extra_elenco')) || []; },
+    async segnaExtra(giorno, tipo, descrizione) { return ok(await sb.rpc('segna_extra', { giorno_dato: giorno, tipo_dato: tipo, descrizione_data: descrizione })); },
+    async togliExtra(id) { ok(await sb.rpc('togli_extra', { riga: id })); },
+    async decidiExtra(id, approva, importo) { ok(await sb.rpc('decidi_extra', { riga: id, approva, importo_dato: importo ?? null })); },
     async incassi(mese) { return ok(await sb.rpc('incassi_del_mese', { mese })); },
     async informativa() { return ok(await sb.rpc('informativa_da_accettare')); },
     async accettaInformativa(versione) { ok(await sb.rpc('accetta_informativa', { versione_letta: versione })); },
@@ -434,13 +443,14 @@ function apiDemo() {
   const demoCercati = demoChiRecupera.concat([{ id: 'x1', nome: 'Sara', cognome: 'Bianchi', livello: 'game' }, { id: 'x2', nome: 'Luca', cognome: 'Conti', livello: 'skill' }]);
   const demoPresenze = {}, demoSalvate = {}, demoAvvisi = new Set(), demoRecuperi = [], demoAnnulli = {}, demoAllenatore = {}, demoTitolare = {}, demoCompensi = {}, demoCert = { valido: '2026-11-10', attesa: false };
   let demoVoci = [{ id: 'v1', coach_id: 'c1', giorno: dataISO(new Date()), importo: 60, descrizione: 'Torneo di Halloween' }];
+  let demoExtra = [{ id: 'e1', coach_id: 'c2', coach: 'Biga', giorno: dataISO(new Date()), tipo: 'delegato', descrizione: 'Delegato FIPAV al torneo di Carpi', stato: 'in_attesa', importo: null }];
   const demoSquadra = [{ id: 'k1', nome: 'Davis', email: 'mutinabeachacademy@gmail.com', cosa_fa: 'Allenatore', allenatore: true, attivo: true, io: true, in_app: true, segreteria: false },
     { id: 'k2', nome: 'Biga', email: 'biga@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false },
     { id: 'k3', nome: 'Lorena Nania', email: 'lorena@esempio.it', cosa_fa: 'Social', allenatore: false, attivo: true, in_app: true, segreteria: false },
     { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false },
     { id: 'k5', nome: 'Max', email: 'max@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false, permessi: [] }];
   const gg = (n) => dataISO(new Date(Date.now() + n * 864e5));
-  const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena' },
+  const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena', checklist: [{ t: 'Chiedere il preventivo', f: true }, { t: 'Scegliere il modello', f: false }, { t: 'Ordinare', f: false }] },
     { id: 't2', titolo: 'Locandina torneo di Natale', etichetta: 'Tornei', coinvolti: ['k3'], coinvolti_nomi: ['Lorena Nania'], scade_il: gg(-1), assegnato_a: 'k4', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
     { id: 't3', etichetta: 'Social', titolo: 'Post Instagram risultati Club Series', scade_il: gg(2), assegnato_a: 'k3', ripeti: 'settimanale', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
     { id: 't4', titolo: 'Controllare le presenze della settimana', scade_il: gg(1), assegnato_a: 'k1', ripeti: 'settimanale', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
@@ -453,6 +463,10 @@ function apiDemo() {
     async sessione() { return dentro ? { user: { email: 'giulia@esempio.it' } } : null; },
     async mandaCodice() {},
     async verificaCodice(_e, token) { if (!/^\d{6}$/.test(token)) throw new Error('Il codice ha 6 cifre'); dentro = true; },
+    async entraConPin(_e, pin) { if (!/^\d{6}$/.test(pin)) throw new Error('Il PIN ha 6 cifre'); dentro = true; },
+    async impostaPin(pin) { if (!/^\d{6}$/.test(pin)) throw new Error('Il PIN ha 6 cifre'); },
+    async compitoChecklist(id, voci) { const c = demoCompiti.find((x) => x.id === id); if (c) c.checklist = voci.filter((v) => String(v.t || '').trim()); return c ? c.checklist : []; },
+    async creaMiaScheda() { return 'i1'; },
     async esci() { dentro = false; ruolo = 'iscritto'; },
     async entraDaResponsabile() { dentro = true; ruolo = 'admin'; },
     async entraDaCoach() { dentro = true; ruolo = 'coach'; },
@@ -578,6 +592,13 @@ function apiDemo() {
       { quando: mese.slice(0, 8) + '05T18:00:00Z', tipo: 'Quota associativa', descrizione: 'Tessera associativa stagione 2026/2027', sede: 'modena', importo: 35, metodo: 'contanti', cognome: 'Bianchi', nome: 'Sara' },
       { quando: mese.slice(0, 8) + '09T12:00:00Z', tipo: 'Torneo', descrizione: 'Torneo Misto della Befana', sede: 'modena', importo: 25, metodo: 'carta', cognome: 'Conti', nome: 'Luca' },
       { quando: mese.slice(0, 8) + '12T09:00:00Z', tipo: 'Tesseramento FIPAV', descrizione: 'Tesseramento FIPAV 2026/27', sede: 'modena', importo: 22, metodo: 'bonifico', cognome: 'Ferri', nome: 'Marta' }] : []; },
+    async contatori() { const n = (k) => ({ lezioni: k, sostituzioni: k > 10 ? 2 : 0, deleghe: demoExtra.filter((e) => e.tipo === 'delegato' && e.stato !== 'non_pagato').length, eventi: 1, extra: 0 });
+      return [{ coach_id: 'c1', nome: 'Davis', mese: n(18), stagione: n(64), in_attesa: demoExtra.filter((e) => e.stato === 'in_attesa').length }, { coach_id: 'c2', nome: 'Biga', mese: n(14), stagione: n(51), in_attesa: 0 }, { coach_id: 'c3', nome: 'Claudio', mese: n(11), stagione: n(40), in_attesa: 0 }]; },
+    async extraElenco() { return demoExtra.map((e) => ({ ...e, tipo_nome: TIPI_EXTRA[e.tipo], mio: e.coach_id === 'c1' })); },
+    async segnaExtra(giorno, tipo, descrizione) { if (!descrizione) throw new Error('Scrivi cosa hai fatto'); demoExtra.unshift({ id: 'e' + Date.now(), coach_id: 'c1', coach: 'Davis', giorno, tipo, descrizione, stato: 'in_attesa', importo: null }); },
+    async togliExtra(id) { demoExtra = demoExtra.filter((e) => e.id !== id); },
+    async decidiExtra(id, approva, importo) { const e = demoExtra.find((x) => x.id === id); if (!e) return; e.stato = approva ? 'approvato' : 'non_pagato'; e.importo = approva ? importo : null;
+      if (approva) demoVoci.push({ id: 'v' + Date.now(), coach_id: e.coach_id, giorno: e.giorno, importo, descrizione: `${TIPI_EXTRA[e.tipo]}: ${e.descrizione}` }); },
     async compensi() {
       const autoBiga = [{ id: null, automatica: true, giorno: '2026-11-30', importo: 186.6, descrizione: 'Premio 3% sugli incassi del mese (6220,00 euro)' }];
       const tutti = [{ coach_id: 'c1', nome: 'Davis', compenso_ora: demoCompensi.c1 ?? 25, lezioni: 18, sostituzioni: 2, senza_compenso: 0, voci: demoVoci.filter((v) => v.coach_id === 'c1'), },
@@ -987,8 +1008,30 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '65 del 10 dicembre';
-const mostra = (...nodi) => { app.replaceChildren(...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
+const VERSIONE = '66 dell\'11 dicembre';
+// Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
+let loggato = false;
+const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
+  h('button', { class: 'esci-alto', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+const mostra = (...nodi) => { app.replaceChildren(...(loggato ? [esciInAlto()] : []), ...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
+// Scegli il PIN: la prossima volta si entra con email + PIN, senza aspettare il codice
+function vistaPin() {
+  const uno = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, placeholder: '••••••' });
+  const due = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, placeholder: '••••••' });
+  const salva = h('button', { class: 'btn', type: 'button' }, 'Salva il PIN');
+  salva.addEventListener('click', async () => {
+    if (!/^\d{6}$/.test(uno.value)) { toast('Il PIN ha 6 cifre, solo numeri.'); return; }
+    if (/^(\d)\1{5}$/.test(uno.value) || '0123456789'.includes(uno.value) || '9876543210'.includes(uno.value)) { toast('Troppo facile: evita 111111 o 123456.'); return; }
+    if (uno.value !== due.value) { toast('I due PIN non sono uguali.'); return; }
+    salva.disabled = true;
+    try { await api.impostaPin(uno.value); toast('PIN salvato: la prossima volta entri con email e PIN.'); await vistaCasa(); } catch (e) { errore(e); salva.disabled = false; } });
+  mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Il tuo PIN'), h('p', { class: 'sub' }, 'Per entrare più in fretta')),
+    h('section', { class: 'card' }, h('p', { class: 'hand' }, 'SCEGLI UN PIN DI 6 CIFRE'),
+      h('p', { class: 'muted' }, 'La prossima volta scrivi la tua email e il PIN, senza aspettare il codice via email. Il codice via email continua a funzionare.'),
+      campo('PIN', uno), campo('Ripeti il PIN', due), salva,
+      h('button', { class: 'link', type: 'button', onclick: () => vistaCasa().catch(errore) }, 'Indietro')));
+  uno.focus();
+}
 const euro = (n) => Number(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2 });
 let timerToast;
 const toast = (msg) => {
@@ -1010,6 +1053,7 @@ const avviso = () => DEMO ? h('p', { class: 'demo' }, 'Versione dimostrativa: da
 
 /* ---------------- accesso ---------------- */
 function vistaAccesso() {
+  loggato = false;
   const email = h('input', { type: 'email', id: 'email', autocomplete: 'email', inputmode: 'email', required: true, placeholder: 'nome@esempio.it' });
   const invia = h('button', { class: 'btn', type: 'submit' }, 'Mandami il codice');
   const form = h('form', { class: 'card', onsubmit: async (ev) => {
@@ -1021,6 +1065,17 @@ function vistaAccesso() {
     h('label', { for: 'email' }, 'La tua email', email),
     h('p', { class: 'muted' }, 'Se sei già iscritto usa l\'email che hai dato alla scuola. Se sei nuovo, entra con la tua: puoi chiedere la prova gratuita. Ti arriva un codice di 6 cifre, senza password.'),
     invia);
+  const pin = h('input', { type: 'password', id: 'pin', inputmode: 'numeric', autocomplete: 'current-password', maxlength: 6, pattern: '[0-9]{6}', placeholder: '••••••' });
+  const entraPin = h('button', { class: 'btn vuoto', type: 'button' }, 'Entra con il PIN');
+  const zonaPin = h('div', { hidden: true }, h('label', { for: 'pin' }, 'Il tuo PIN (6 cifre)', pin), entraPin);
+  entraPin.addEventListener('click', async () => {
+    if (!email.value.trim()) { toast('Scrivi prima la tua email.'); email.focus(); return; }
+    if (!/^\d{6}$/.test(pin.value)) { toast('Il PIN ha 6 cifre.'); return; }
+    entraPin.disabled = true;
+    try { await api.entraConPin(email.value.trim(), pin.value); await vistaCasa(); } catch (e) { errore(e); entraPin.disabled = false; } });
+  pin.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); entraPin.click(); } });
+  const apriPin = h('button', { class: 'link', type: 'button', onclick: () => { zonaPin.hidden = false; apriPin.hidden = true; pin.focus(); } }, 'Hai già scelto un PIN? Entra con il PIN');
+  form.append(apriPin, zonaPin);
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Ciao Mutiner'), h('p', { class: 'sub' }, 'Corsi, rinnovi e tornei in un posto solo')), avviso(), form,
     h('button', { class: 'link', type: 'button', onclick: () => { history.replaceState(null, '', '#faq'); vistaFaq(); } }, 'Domande frequenti'),
     DEMO ? h('button', { class: 'link', type: 'button', onclick: async () => { await api.entraDaResponsabile(); await vistaCasa(); } }, 'Guarda l\'area del responsabile (demo)') : null,
@@ -1323,8 +1378,7 @@ function vistaInformativa(inf, daIscritto) {
   const blocchi = String(inf.testo || '').split(/\n\s*\n/).map((b) => { const [titolo, ...resto] = b.split('\n'); return h('div', {}, h('b', {}, titolo), h('p', { class: 'muted' }, resto.join(' '))); });
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Prima di iniziare'), h('p', { class: 'sub' }, 'Come usiamo i tuoi dati')),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'INFORMATIVA SULLA PRIVACY'), ...blocchi,
-      h('label', { class: 'spunta' }, letta, h('span', {}, 'Ho letto l\'informativa sul trattamento dei miei dati.')), vai),
-    h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+      h('label', { class: 'spunta' }, letta, h('span', {}, 'Ho letto l\'informativa sul trattamento dei miei dati.')), vai));
 }
 
 let pagatoAlle = 0, ricontrolli = 0;
@@ -1335,6 +1389,7 @@ const vaiAPagare = (b, chiedi, ricarica) => async () => {
   catch (e) { errore(e); b.disabled = false; }
 };
 async function vistaCasa(daIscritto = false) {
+  loggato = true;
   if (location.hash === '#pagato') { pagatoAlle = Date.now(); ricontrolli = 2; history.replaceState(null, '', location.pathname); setTimeout(() => toast('Pagamento ricevuto, grazie. Lo registriamo in pochi secondi.'), 500); }
   if (location.hash === '#annullato') { history.replaceState(null, '', location.pathname); setTimeout(() => toast('Pagamento annullato: non ti è stato addebitato nulla.'), 500); }
   mostra(h('p', { class: 'muted' }, 'Carico…'));
@@ -1364,7 +1419,7 @@ async function vistaCasa(daIscritto = false) {
     let allenamenti = schedeAllenamenti(area, () => vistaCasa(daIscritto));
     if (pak && pak.attivo && area) { if (!area.recuperi) allenamenti = allenamenti.slice(0, 1); if (!area.gruppi && !area.allenamenti.length) allenamenti = []; }
     const [rinnovi, scontoIban, fipav] = await Promise.all([ruolo === 'admin' ? api.rinnovi().then((x) => x.filter((r) => r.iscritto_id === io.id)) : api.rinnovi(), api.scontoIban(), api.fipav().catch((e) => { console.error(e); return null; })]);
-    const esci = h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci');
+    const esci = null;
     const schede = rinnovi.length ? rinnovi.map((r) => schedaRinnovo(r, scontoIban, premi))
       : [h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO ABBONAMENTO'),
           h('p', {}, 'Non hai un quadrimestrale da rinnovare in questo momento.'),
@@ -1518,8 +1573,7 @@ async function pubblicheNuovo(io) {
 async function vistaNuovo(io, prop, daIscritto) {
   const sess = await api.sessione(); const email = sess && sess.user ? sess.user.email : '';
   const ricarica = () => vistaCasa(daIscritto);
-  const esci = h('div', { class: 'pagina' }, daIscritto ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna all\'area responsabile') : null,
-    h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+  const esci = h('div', { class: 'pagina' }, daIscritto ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna all\'area responsabile') : null);
   const stato = prop ? prop.stato : null;
   if (!io || stato === 'chiusa') {
     mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, io ? `Ciao ${io.nome}` : 'Benvenuto'), h('p', { class: 'sub' }, 'Prova un allenamento con noi')), avviso(),
@@ -1566,6 +1620,18 @@ const scelta = (voci, attuale, cambia, etichetta) => {
   const dip = () => { for (const [k, el] of Object.entries(b)) el.setAttribute('aria-pressed', String(k === attuale)); };
   for (const [k, l] of Object.entries(voci)) { b[k] = h('button', { type: 'button', onclick: () => { attuale = k; dip(); cambia(k); } }, l); box.append(b[k]); }
   dip(); return box;
+};
+const TIPI_EXTRA = { delegato: 'Delegato FIPAV', evento: 'Evento/torneo', lezione: 'Lezione extra', altro: 'Altro' };
+// Riquadro che si apre e si chiude (per scorrere meno). Ricorda se era aperto.
+const piegaAperta = (chiave, def) => { try { const v = localStorage.getItem('piega:' + chiave); return v == null ? def : v === '1'; } catch (e) { return def; } };
+const piega = ({ titolo, chiave, aperta = false, nota = null, classe = 'card' }, ...dentro) => {
+  let su = piegaAperta(chiave, aperta);
+  const corpo = h('div', { class: 'piega-corpo' }, ...dentro.filter(Boolean));
+  const testa = h('button', { type: 'button', class: 'piega-testa', 'aria-expanded': String(su) }, h('span', { class: 'hand' }, titolo), nota ? h('span', { class: 'piega-nota' }, nota) : null, h('span', { class: 'piega-freccia', 'aria-hidden': 'true' }, '›'));
+  const dip = () => { testa.setAttribute('aria-expanded', String(su)); corpo.hidden = !su; };
+  testa.addEventListener('click', () => { su = !su; try { localStorage.setItem('piega:' + chiave, su ? '1' : '0'); } catch (e) { /* niente */ } dip(); });
+  dip();
+  return h('section', { class: classe + ' piega' }, testa, corpo);
 };
 const nomeGruppo = (g) => [FORMULE[g.formula] || g.formula, LIVELLI[g.livello] || g.livello].filter(Boolean).join(' ') || 'Lezione';
 const targaLivello = (l) => l ? h('span', { class: 'targa mini' }, LIVELLI[l] || l) : h('span', { class: 'targa mini vuota' }, 'Senza livello');
@@ -2318,14 +2384,16 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     const avvisi = [p.extra ? 'Solo per oggi' : null, p.prova ? 'Prova gratuita' : null, p.pak ? 'Pak 11' : null, p.recupero ? 'Recupero' : null, p.presenza === 'annullato_da_iscritto' ? 'Ha avvisato che non viene' : null,
       p.certificato === 'scaduto' ? 'Certificato scaduto' : p.certificato === 'mancante' ? 'Certificato mancante' : null].filter(Boolean);
     const linkScheda = lezioniApriScheda ? h('button', { class: 'link piccolo', type: 'button', onclick: () => lezioniApriScheda(p.id) }, 'Scheda ›') : null;
-    const nome = h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), linkScheda, ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a)));
-    if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null), togliExtra(p));
+    const tel = scrivibile && p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, '📞 ' + p.cellulare) : null;
+    const nome = h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a)));
+    const sotto = linkScheda || tel ? h('div', { class: 'link-riga mini-link' }, linkScheda, tel) : null;
+    if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null), sotto, togliExtra(p));
     const b = h('button', { class: 'presenza', type: 'button' });
     const dip = () => { const c = stato.get(p.id) === 'presente'; b.textContent = c ? 'Presente' : 'Assente'; b.setAttribute('aria-pressed', String(c)); b.setAttribute('aria-label', `${p.nome} ${p.cognome}: ${c ? 'presente' : 'assente'}. Tocca per cambiare`); };
     b.addEventListener('click', () => { stato.set(p.id, stato.get(p.id) === 'presente' ? 'assente' : 'presente'); dip(); aggiorna(); });
     dip();
-    return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, b), p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
-      p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, p.cellulare) : null, p.prova ? feedbackProva(p) : null, togliExtra(p));
+    return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, b), sotto, p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
+      p.prova ? feedbackProva(p) : null, togliExtra(p));
   });
   const salva = scrivibile && g.iscritti.length ? h('button', { class: 'btn', type: 'button', onclick: async () => {
     salva.disabled = true;
@@ -2374,6 +2442,7 @@ async function schedaPresenzeMancanti(box, apri) {
       `${giornoLungo(x.giorno)} · ${x.inizia} · ${nomeGruppo(x)}${x.sede_id === 'mantova' ? ' (Mantova)' : ''}`)))));
 }
 
+const filtriLezioni = { sede: '', coach: '' }, lezioniAperte = new Set(), lezioniChiuse = new Set();
 async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false, dopoAzione = null } = {}) {
   lezioniDaResponsabile = responsabile;
   lezioniApriScheda = responsabile ? (id) => { const torna = giorno; adminScheda(box, id, () => { lezioniGiornoDaAprire = torna; return vistaLezioni(box, { responsabile, ancheAllenatore, dopoAzione }).catch(errore); }).catch(errore); } : null;
@@ -2402,7 +2471,32 @@ async function vistaLezioni(box, { responsabile = false, ancheAllenatore = false
       else if (passato && !r.chiusura) pezzi.push(h('p', { class: fatte === r.gruppi.filter((g) => g.mio).length ? 'ok' : 'muted' }, `Presenze salvate in ${fatte} ${fatte === 1 ? 'lezione' : 'lezioni'} su ${r.gruppi.filter((g) => g.mio).length}.`));
       if (!passato && r.gruppi.length) pezzi.push(h('p', { class: 'muted' }, 'Lezioni future: le presenze si segnano dal giorno della lezione.'));
       const dopo = async () => { await carica(); if (dopoAzione) await dopoAzione(); };
-      corpo.replaceChildren(...pezzi, ...r.gruppi.map((g) => schedaLezione(g, giorno, g.mio && passato && !r.chiusura, dopo)));
+      // filtri (quando si vedono tanti gruppi) e schede chiuse: si apre solo quella che serve
+      const L = filtriLezioni, molti = r.gruppi.length > 1;
+      const visibili = r.gruppi.filter((g) => (!L.sede || g.sede_id === L.sede) && (!L.coach || (g.sostituto || g.coach) === L.coach));
+      const filtro = (chiave, etichetta, voci) => h('select', { 'aria-label': etichetta, onchange: (e) => { L[chiave] = e.target.value; carica(); } },
+        h('option', { value: '' }, etichetta), ...voci.map((v) => h('option', { value: v, selected: L[chiave] === v }, SEDI[v] || v)));
+      if (molti) pezzi.unshift(h('div', { class: 'filtri' }, filtro('sede', 'Tutte le sedi', [...new Set(r.gruppi.map((g) => g.sede_id))]),
+        filtro('coach', 'Tutti gli allenatori', [...new Set(r.gruppi.map((g) => g.sostituto || g.coach).filter(Boolean))].sort())));
+      const chiusa = (g) => {
+        const chiave = giorno + g.gruppo_id, scr = g.mio && passato && !r.chiusura;
+        const daSegnare = scr && !g.salvate_il && g.stato !== 'annullata';
+        if (!lezioniAperte.has(chiave) && !lezioniChiuse.has(chiave) && (!molti || daSegnare && !tutti)) lezioniAperte.add(chiave);
+        const aperta = lezioniAperte.has(chiave);
+        const dentro = h('div', {}); if (aperta) dentro.append(schedaLezione(g, giorno, scr, dopo));
+        const stato = g.stato === 'annullata' ? h('span', { class: 'meta allerta' }, 'annullata') : g.salvate_il ? h('span', { class: 'meta ok' }, '✓ presenze') : daSegnare ? h('span', { class: 'meta allerta' }, 'da segnare') : null;
+        const testa = h('button', { type: 'button', class: 'riga-corta', 'aria-expanded': String(aperta) },
+          h('span', { class: 'chi' }, h('b', {}, g.inizia), ` ${nomeGruppo(g)}${tutti || responsabile ? ` · ${g.sostituto || g.coach || 'senza allenatore'}` : ''}${r.gruppi.some((x) => x.sede_id !== g.sede_id) ? ` · ${SEDI[g.sede_id]}` : ''}`),
+          stato, h('span', { class: 'meta' }, `${(g.iscritti || []).length}/${g.posti}`), h('span', { class: 'piega-freccia', 'aria-hidden': 'true' }, '›'));
+        testa.addEventListener('click', () => {
+          if (lezioniAperte.has(chiave)) { lezioniAperte.delete(chiave); lezioniChiuse.add(chiave); dentro.replaceChildren(); }
+          else { lezioniAperte.add(chiave); lezioniChiuse.delete(chiave); dentro.replaceChildren(schedaLezione(g, giorno, scr, dopo)); }
+          testa.setAttribute('aria-expanded', String(lezioniAperte.has(chiave)));
+        });
+        return h('section', { class: 'card lezione-corta' }, testa, dentro);
+      };
+      if (molti && visibili.length < r.gruppi.length) pezzi.push(h('p', { class: 'muted' }, `${visibili.length} lezioni su ${r.gruppi.length} con questi filtri.`));
+      corpo.replaceChildren(...pezzi, ...(molti ? visibili.map(chiusa) : visibili.map((g) => schedaLezione(g, giorno, g.mio && passato && !r.chiusura, dopo))));
     } catch (e) { errore(e); corpo.replaceChildren(h('p', { class: 'muted' }, 'Lezioni non caricate. Riprova tra poco.')); }
   };
   const vai = (n) => () => { giorno = n === 0 ? dataISO(new Date()) : sposta(giorno, n); carica(); };
@@ -2439,35 +2533,60 @@ async function schedaSostituzioni(box, dopo) {
 
 async function schedaMieiCompensi(box) {
   let mese = meseISO(new Date());
-  const corpo = h('div', { class: 'lista' }); const titolo = h('b', { class: 'giorno' });
+  const corpo = h('div', { class: 'lista' }); const titolo = h('b', { class: 'giorno' }); const conta = h('div', {}); const extra = h('div', {});
   const carica = async () => {
     titolo.textContent = meseLungo(mese);
     try {
-      const c = (await api.compensi(mese))[0];
+      const [cc, cnt] = await Promise.all([api.compensi(mese), api.contatori(mese).catch(() => [])]);
+      const c = cc[0], k = cnt[0];
+      conta.replaceChildren(...(k ? [h('table', { class: 'contatori' },
+        h('tr', {}, h('th', {}, ''), h('th', {}, 'Mese'), h('th', {}, 'Stagione')),
+        ...[['Lezioni', 'lezioni'], ['di cui sostituzioni', 'sostituzioni'], ['Delegato FIPAV', 'deleghe'], ['Eventi e tornei', 'eventi'], ['Altri extra', 'extra']]
+          .map(([l, x]) => h('tr', {}, h('td', {}, l), h('td', {}, String(k.mese[x] || 0)), h('td', {}, String(k.stagione[x] || 0)))))] : []));
       if (!c) { corpo.replaceChildren(h('p', { class: 'muted' }, 'Nessun dato.')); return; }
       const totale = Number(c.importo_lezioni) + Number(c.importo_voci);
       corpo.replaceChildren(...[
         h('div', { class: 'row' }, h('span', { class: 'muted' }, `${c.lezioni} ${Number(c.lezioni) === 1 ? 'lezione' : 'lezioni'}${c.compenso_ora != null ? ` × ${euro(c.compenso_ora)}` : ''}`), h('b', {}, euro(c.importo_lezioni))),
-        Number(c.sostituzioni) ? h('p', { class: 'muted' }, `Di cui ${c.sostituzioni} in sostituzione.`) : null,
         ...c.voci.map((v) => h('div', { class: 'row' }, h('span', { class: 'muted' }, v.descrizione), h('b', {}, euro(v.importo)))),
         Number(c.senza_compenso) ? h('p', { class: 'allerta' }, 'Il compenso a lezione non è ancora stato impostato: chiedi al responsabile.') : null,
         h('div', { class: 'row' }, h('b', {}, 'Totale del mese'), h('b', {}, euro(totale))),
         h('p', { class: 'muted' }, 'Conta le lezioni con le presenze salvate. Quelle annullate non entrano.')].filter(Boolean));
     } catch (e) { errore(e); corpo.replaceChildren(h('p', { class: 'muted' }, 'Compensi non caricati.')); }
   };
-  box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'I MIEI COMPENSI'),
+  const caricaExtra = async () => {
+    let lista = []; try { lista = await api.extraElenco(); } catch (e) { console.error(e); }
+    const giorno = h('input', { type: 'date', value: dataISO(new Date()) });
+    const tipo = h('select', {}, ...Object.entries(TIPI_EXTRA).map(([k, l]) => h('option', { value: k }, l)));
+    const descr = h('input', { type: 'text', maxlength: 200, placeholder: 'Es. delegato al torneo FIPAV di Carpi' });
+    const invia = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Manda a Davis');
+    invia.addEventListener('click', async () => {
+      if (!giorno.value || !descr.value.trim()) { toast('Scrivi il giorno e cosa hai fatto.'); return; }
+      invia.disabled = true;
+      try { await api.segnaExtra(giorno.value, tipo.value, descr.value.trim()); toast('Mandato: Davis decide quanto pagarlo.'); await Promise.all([caricaExtra(), carica()]); } catch (e) { errore(e); invia.disabled = false; } });
+    const STATI = { in_attesa: 'In attesa di Davis', approvato: 'Approvato', non_pagato: 'Non pagato' };
+    extra.replaceChildren(h('p', { class: 'hand piccolo' }, 'SEGNA UN EXTRA'),
+      h('p', { class: 'muted' }, 'Hai fatto il delegato FIPAV, un evento o una lezione in più? Scrivilo qui: Davis decide quanto pagarlo e poi entra nei compensi.'),
+      h('div', { class: 'date-tornei' }, campo('Giorno', giorno), campo('Tipo', tipo)), campo('Cosa hai fatto', descr), invia,
+      lista.length ? h('div', { class: 'lista' }, ...lista.map((e) => {
+        const t = e.stato === 'in_attesa' ? h('button', { class: 'link', type: 'button' }, 'Togli') : null;
+        if (t) t.addEventListener('click', async () => { t.disabled = true; try { await api.togliExtra(e.id); toast('Tolto.'); await caricaExtra(); } catch (er) { errore(er); t.disabled = false; } });
+        return h('div', { class: 'riga' }, h('b', { class: 'capo' }, `${giornoBreve(e.giorno)} · ${e.tipo_nome || TIPI_EXTRA[e.tipo]}`),
+          h('p', { class: 'muted' }, e.descrizione),
+          h('p', { class: e.stato === 'approvato' ? 'ok' : e.stato === 'non_pagato' ? 'allerta' : 'muted' }, e.stato === 'approvato' ? `${STATI[e.stato]} · ${euro(e.importo)}` : STATI[e.stato]), t); })) : null);
+  };
+  box.replaceChildren(piega({ titolo: 'I MIEI COMPENSI E GLI EXTRA', chiave: 'compensi-coach' },
     h('div', { class: 'giorni' }, h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Mese prima', onclick: () => { mese = spostaMese(mese, -1); carica(); } }, '‹'), titolo,
-      h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Mese dopo', onclick: () => { mese = spostaMese(mese, 1); carica(); } }, '›')), corpo));
-  await carica();
+      h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Mese dopo', onclick: () => { mese = spostaMese(mese, 1); carica(); } }, '›')), conta, corpo, extra));
+  await Promise.all([carica(), caricaExtra()]);
 }
 
 async function vistaCoach(nome, haScheda, daResponsabile = false) {
+  loggato = true;
   const box = h('div', { class: 'pagina' }), sost = h('div', { class: 'pagina' }), comp = h('div', { class: 'pagina' }), manca = h('div', { class: 'pagina' });
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, nome ? `Ciao ${nome}` : 'Area allenatori'), h('p', { class: 'sub' }, 'Le tue lezioni e le presenze')),
     avviso(), daResponsabile ? h('button', { class: 'link indietro', type: 'button', onclick: () => vistaAdmin('oggi', haScheda).catch(errore) }, '‹ Torna all’area responsabile') : null,
     daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, manca, schedaChiusure(), sost, box, comp, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche(),
-    haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null,
-    h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+    haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null);
   const mio = !daResponsabile || nome;
   const dopoLezione = async () => { await schedaSostituzioni(sost); if (mio) await schedaPresenzeMancanti(manca, apri); };
   const apri = (giorno) => { lezioniGiornoDaAprire = giorno; vistaLezioni(box, { dopoAzione: dopoLezione }).then(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' })).catch(errore); };
@@ -2613,6 +2732,7 @@ async function schedaCompleta(box, gruppo, giorno, indietro) {
       scarica));
 }
 
+const filtriGruppi = { sede: '', giorno: '', coach: '', formula: '', livello: '' }, gruppiAperti = new Set();
 async function adminGruppi(box, esito) {
   const [gruppi, coach, chiusi, campi, chiusure] = await Promise.all([api.admin.gruppi(), api.admin.allenatori(), api.admin.gruppiChiusi(), api.admin.campi(), api.admin.chiusure()]);
   const senza = gruppi.filter((g) => !g.coach_id).length;
@@ -2672,11 +2792,28 @@ async function adminGruppi(box, esito) {
       return [vedi, h('button', { class: 'link', type: 'button', onclick: () => zona.replaceChildren(...modulo(g, () => zona.replaceChildren(...base()))) }, 'Modifica il gruppo')];
     };
     zona.append(...base());
-    return h('div', { class: 'riga' },
-      h('div', { class: 'row' }, h('b', {}, `${GIORNI[g.giorno]} ${String(g.inizia).slice(0, 5)}`), h('span', { class: Number(g.iscritti) > g.posti ? 'allerta' : 'muted' }, `${g.iscritti}/${g.posti}`)),
-      h('p', { class: 'muted' }, [`${FORMULE[g.formula] || g.formula} ${LIVELLI[g.livello] || g.livello}`, g.campo, SEDI[g.sede_id]].filter(Boolean).join(' · ')), sel, zona);
+    const nomeCoach = (coach.find((c) => c.id === g.coach_id) || {}).nome || 'senza allenatore';
+    const dentro = h('div', { class: 'riga-dentro' }, h('p', { class: 'muted' }, [g.campo, SEDI[g.sede_id]].filter(Boolean).join(' · ')), sel, zona);
+    const testa = h('button', { type: 'button', class: 'riga-corta', 'aria-expanded': String(gruppiAperti.has(g.id)) },
+      h('span', { class: 'chi' }, h('b', {}, `${GIORNI[g.giorno].slice(0, 3)} ${String(g.inizia).slice(0, 5)}`), ` ${FORMULE[g.formula] || g.formula} ${LIVELLI[g.livello] || g.livello} · `, h('span', { class: g.coach_id ? '' : 'allerta' }, nomeCoach)),
+      h('span', { class: Number(g.iscritti) > g.posti ? 'meta allerta' : 'meta' }, `${g.iscritti}/${g.posti}`), h('span', { class: 'piega-freccia', 'aria-hidden': 'true' }, '›'));
+    dentro.hidden = !gruppiAperti.has(g.id);
+    testa.addEventListener('click', () => { if (gruppiAperti.has(g.id)) gruppiAperti.delete(g.id); else gruppiAperti.add(g.id); dentro.hidden = !gruppiAperti.has(g.id); testa.setAttribute('aria-expanded', String(!dentro.hidden)); });
+    return h('div', { class: 'riga' }, testa, dentro);
   };
-  const perSede = (s) => gruppi.filter((g) => g.sede_id === s);
+  const F = filtriGruppi;
+  const passa = (g) => (!F.sede || g.sede_id === F.sede) && (!F.giorno || String(g.giorno) === F.giorno) && (!F.coach || (F.coach === 'nessuno' ? !g.coach_id : g.coach_id === F.coach))
+    && (!F.formula || g.formula === F.formula) && (!F.livello || g.livello === F.livello);
+  const perSede = (s) => gruppi.filter((g) => g.sede_id === s && passa(g));
+  const filtro = (chiave, etichetta, voci) => h('select', { 'aria-label': etichetta, onchange: (e) => { F[chiave] = e.target.value; ricarica(); } },
+    h('option', { value: '' }, etichetta), ...voci.map(([v, l]) => h('option', { value: v, selected: F[chiave] === v }, l)));
+  const barraFiltri = h('div', { class: 'filtri' },
+    filtro('sede', 'Tutte le sedi', Object.entries(SEDI)),
+    filtro('giorno', 'Tutti i giorni', GIORNI.slice(1, 7).map((l, k) => [String(k + 1), l])),
+    filtro('coach', 'Tutti gli allenatori', [...coach.filter((c) => c.attivo).map((c) => [c.id, c.nome]), ['nessuno', 'Senza allenatore']]),
+    filtro('formula', 'Tutte le formule', Object.entries(FORMULE)),
+    filtro('livello', 'Tutti i livelli', Object.entries(LIVELLI)));
+  const quanti = gruppi.filter(passa).length, filtrato = Object.values(F).some(Boolean);
   const rigaCoach = (c) => {
     const email = h('input', { type: 'email', value: c.email || '', placeholder: 'email dell\'allenatore', autocomplete: 'off', 'aria-label': `Email di ${c.nome}` });
     const salva = h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: async () => {
@@ -2713,12 +2850,15 @@ async function adminGruppi(box, esito) {
     esito ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'FATTO'), h('p', {}, h('b', {}, esito.titolo)), ...esito.avvisi.map((a) => h('p', { class: 'allerta' }, a)),
       esito.tolte.length ? h('p', { class: 'allerta' }, `Prenotazioni tolte, persone da avvisare: ${esito.tolte.join(', ')}.`) : null) : null,
     h('p', { class: senza ? 'allerta' : 'muted' }, senza ? `${senza} ${senza === 1 ? 'gruppo è' : 'gruppi sono'} senza allenatore.` : `${gruppi.length} gruppi, tutti con un allenatore.`), zonaNuovo,
-    ...['modena', 'mantova'].filter((s) => perSede(s).length).map((s) => h('section', { class: 'card' }, h('p', { class: 'hand' }, `GRUPPI ${SEDI[s].toUpperCase()}`), h('div', { class: 'lista' }, ...perSede(s).map(riga)))),
-    chiusi.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'GRUPPI CHIUSI'), h('div', { class: 'lista' }, ...chiusi.map(rigaChiuso))) : null,
-    h('section', { class: 'card' }, h('p', { class: 'hand' }, 'GIORNI DI CHIUSURA'), h('p', { class: 'muted' }, 'In questi giorni non ci sono lezioni: spariscono dal calendario di iscritti e allenatori.'),
+    h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERCA I GRUPPI'), barraFiltri,
+      h('p', { class: 'muted' }, filtrato ? `${quanti} ${quanti === 1 ? 'gruppo' : 'gruppi'} con questi filtri. ` : 'Tocca un gruppo per vedere iscritti, allenatore e modifiche.',
+        filtrato ? h('button', { class: 'link', type: 'button', onclick: () => { for (const k of Object.keys(F)) F[k] = ''; ricarica(); } }, 'Togli i filtri') : null)),
+    ...['modena', 'mantova'].filter((s) => perSede(s).length).map((s) => h('section', { class: 'card' }, h('p', { class: 'hand' }, `GRUPPI ${SEDI[s].toUpperCase()} (${perSede(s).length})`), h('div', { class: 'lista' }, ...perSede(s).map(riga)))),
+    chiusi.length ? piega({ titolo: `GRUPPI CHIUSI (${chiusi.length})`, chiave: 'gruppi-chiusi' }, h('div', { class: 'lista' }, ...chiusi.map(rigaChiuso))) : null,
+    piega({ titolo: 'GIORNI DI CHIUSURA', chiave: 'giorni-chiusura', nota: periodi.length ? `${periodi.length} in programma` : null }, h('p', { class: 'muted' }, 'In questi giorni non ci sono lezioni: spariscono dal calendario di iscritti e allenatori.'),
       periodi.length ? h('div', { class: 'lista' }, ...periodi.map(rigaChiusura)) : h('p', { class: 'muted' }, 'Nessuna chiusura in programma.'),
       campo('Giorno (o primo giorno del periodo)', cDal), campo('Ultimo giorno (vuoto = un giorno solo)', cAl), campo('Motivo', cMotivo), cAgg),
-    h('section', { class: 'card' }, h('p', { class: 'hand' }, 'ALLENATORI'),
+    piega({ titolo: 'ALLENATORI', chiave: 'allenatori-email' },
       h('p', { class: 'muted' }, 'Ogni allenatore entra nell\'app con l\'email scritta qui e trova i suoi gruppi.'),
       h('div', { class: 'lista' }, ...coach.map(rigaCoach)), nuovo, aggiungi)].filter(Boolean));
 }
@@ -2729,7 +2869,7 @@ async function adminCompensi(box, meseScelto) {
 }
 async function adminCompensiBase(box, meseScelto) {
   let mese = meseScelto || meseISO(new Date());
-  const [elenco, incassi] = await Promise.all([api.compensi(mese), api.incassi(mese).catch(() => null)]);
+  const [elenco, incassi, extra, contatori] = await Promise.all([api.compensi(mese), api.incassi(mese).catch(() => null), api.extraElenco().catch(() => []), api.contatori(mese).catch(() => [])]);
   const totale = elenco.reduce((t, c) => t + Number(c.importo_lezioni) + Number(c.importo_voci), 0);
   const ricarica = () => adminCompensi(box, mese);
   const scheda = (c) => {
@@ -2784,6 +2924,28 @@ async function adminCompensiBase(box, meseScelto) {
       h('p', { class: 'muted' }, 'Contano le lezioni con le presenze salvate. Chi sostituisce è pagato al suo compenso. Le lezioni annullate non entrano.'),
       h('div', { class: 'lista' }, ...elenco.map(scheda)), scarica),
     incassi ? schedaIncassi(incassi, mese) : null);
+  // Extra segnati dagli allenatori: Davis decide quanto pagarli
+  const attesa = extra.filter((e) => e.stato === 'in_attesa'), decisi = extra.filter((e) => e.stato !== 'in_attesa').slice(0, 15);
+  const rigaExtra = (e) => {
+    const importo = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '0.5', placeholder: '€', 'aria-label': `Quanto pagare ${e.coach}`, value: e.importo != null ? String(e.importo) : '' });
+    const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, e.stato === 'approvato' ? 'Cambia importo' : 'Approva');
+    si.addEventListener('click', async () => { const v = Number(String(importo.value).replace(',', '.'));
+      if (importo.value === '' || !(v >= 0)) { toast('Scrivi quanto pagarlo.'); return; }
+      si.disabled = true; try { await api.decidiExtra(e.id, true, v); toast(`${e.coach}: ${euro(v)} nei compensi di ${meseLungo(meseISO(new Date(e.giorno + 'T12:00:00')))}.`); await ricarica(); } catch (er) { errore(er); si.disabled = false; } });
+    const no = e.stato === 'non_pagato' ? null : h('button', { class: 'link', type: 'button' }, 'Non pagare');
+    if (no) no.addEventListener('click', async () => { no.disabled = true; try { await api.decidiExtra(e.id, false); toast('Segnato come non pagato.'); await ricarica(); } catch (er) { errore(er); no.disabled = false; } });
+    return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, `${e.coach} · ${giornoBreve(e.giorno)}`), h('span', { class: 'targa mini' }, e.tipo_nome || TIPI_EXTRA[e.tipo])),
+      h('p', { class: 'muted' }, e.descrizione), e.stato === 'non_pagato' ? h('p', { class: 'allerta' }, 'Non pagato') : null,
+      h('div', { class: 'row extra-azioni' }, importo, si), no);
+  };
+  box.insertBefore(h('section', { class: 'card' }, h('p', { class: 'hand' }, attesa.length ? `EXTRA DA APPROVARE (${attesa.length})` : 'EXTRA DEGLI ALLENATORI'),
+    h('p', { class: 'muted' }, 'Gli allenatori segnano qui delegato FIPAV, eventi e lezioni in più. Tu scrivi quanto pagarli: entrano nei compensi del mese di quel giorno.'),
+    attesa.length ? h('div', { class: 'lista' }, ...attesa.map(rigaExtra)) : h('p', { class: 'ok' }, 'Nessun extra in attesa.'),
+    decisi.length ? piega({ titolo: 'GIÀ DECISI', chiave: 'extra-decisi', classe: 'sotto' }, h('div', { class: 'lista' }, ...decisi.map(rigaExtra))) : null), box.children[2] || null);
+  if (contatori.length) box.append(piega({ titolo: 'CONTATORI', chiave: 'contatori-admin', aperta: true, nota: meseLungo(mese) },
+    h('p', { class: 'muted' }, 'Lezioni con le presenze salvate, sostituzioni, deleghe FIPAV, eventi ed extra di ogni allenatore. Tra parentesi la stagione (dal 1° settembre).'),
+    h('table', { class: 'contatori' }, h('tr', {}, ...['', 'Lezioni', 'Sost.', 'Deleghe', 'Eventi', 'Extra'].map((x) => h('th', {}, x))),
+      ...contatori.map((k) => h('tr', {}, h('td', {}, k.nome), ...['lezioni', 'sostituzioni', 'deleghe', 'eventi', 'extra'].map((x) => h('td', {}, `${k.mese[x] || 0} (${k.stagione[x] || 0})`)))))));
 }
 
 const METODI = { carta: 'Carta', sepa: 'Addebito sul conto', bonifico: 'Bonifico', satispay: 'Satispay', contanti: 'Contanti', pos: 'POS' };
@@ -4008,6 +4170,7 @@ function menuAdmin(voci, quale, apri) {
   return h('nav', { 'aria-label': 'Sezioni', class: 'menu-admin' }, sopra, sotto);
 }
 async function vistaAdmin(quale = 'oggi', haScheda = false) {
+  loggato = true;
   if (quale !== 'lezioni') document.body.classList.remove('largo');
   const box = h('div', { class: 'pagina' });
   let nuovi = 0;
@@ -4031,8 +4194,10 @@ async function vistaAdmin(quale = 'oggi', haScheda = false) {
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Area responsabile'), h('p', { class: 'sub' }, 'Rinnovi, lezioni, gruppi e tesseramenti')),
     avviso(), menuAdmin(voci, quale, apri), box,
     h('button', { class: 'link', type: 'button', onclick: async () => { document.body.classList.remove('largo'); let c = null; try { c = await api.mioCoach(); } catch (e) { console.error(e); } vistaCoach(c && c.nome, haScheda, true).catch(errore); } }, 'Vai all’area allenatori'),
-    haScheda ? h('button', { class: 'link', type: 'button', onclick: () => { document.body.classList.remove('largo'); vistaCasa(true); } }, 'Vai alla mia area iscritto') : null,
-    h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+    h('button', { class: 'link', type: 'button', onclick: async () => {
+      if (!haScheda) { if (!confirm('Per vedere l\'area iscritto ti serve una scheda iscritto: la collego a quella con la tua email, o te ne creo una. Va bene?')) return;
+        try { await api.creaMiaScheda(); } catch (e) { errore(e); return; } }
+      document.body.classList.remove('largo'); vistaCasa(true); } }, 'Vai all\'area iscritto'));
   await apri(quale);
 }
 
@@ -4269,7 +4434,7 @@ const giornoScadenza = (iso) => { const o = oggiIso(); if (!iso) return 'Senza s
   return iso < o ? `In ritardo · era per ${giornoBreve(iso)}` : giornoLungo(iso); };
 
 async function schedaCompiti(zona, { responsabile: capo = false, inCima = false } = {}) {
-  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo, giorno = oggiIso(), daTogliere = null;
+  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo, giorno = oggiIso(), daTogliere = null, tutteVisibili = false;
   const spostaG = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
   const giornoDi = (ts) => ts ? new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : null;
   const carica = async () => {
@@ -4344,8 +4509,29 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     }
     if (puoiTogliere) { const b = h('button', { class: 'link mz-togli', type: 'button' }, daTogliere === c.id ? 'Tocca ancora per eliminare' : 'Elimina');
       b.addEventListener('click', () => { if (daTogliere !== c.id) { daTogliere = c.id; return dipingi(); } daTogliere = null; fai(b, () => api.compitoElimina(c.id), 'Eliminata.')(); }); azioni.push(b); }
+    // checklist: ogni voce si spunta con un tocco; si possono aggiungere voci
+    const voci = Array.isArray(c.checklist) ? c.checklist : [];
+    const salvaVoci = async (nuove, el) => { if (el) el.disabled = true;
+      try { c.checklist = await api.compitoChecklist(c.id, nuove); dipingi(); } catch (e) { errore(e); if (el) el.disabled = false; } };
+    const fatteV = voci.filter((v) => v.f).length;
+    const aggiungiV = h('button', { class: 'link', type: 'button' }, voci.length ? '+ voce' : '+ checklist');
+    aggiungiV.addEventListener('click', () => {
+      const t = h('input', { type: 'text', maxlength: 200, placeholder: 'Es. controllo iscrizioni' });
+      const ok = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Aggiungi');
+      const via = () => { if (!t.value.trim()) return; salvaVoci([...voci, { t: t.value.trim(), f: false }], ok); };
+      ok.addEventListener('click', via); t.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); via(); } });
+      aggiungiV.replaceWith(h('div', { class: 'row' }, t, ok)); t.focus(); });
+    const listaV = voci.length ? h('div', { class: 'checklist' },
+      h('div', { class: 'checklist-barra', 'aria-hidden': 'true' }, h('span', { style: `width:${Math.round(fatteV / voci.length * 100)}%` })),
+      h('p', { class: 'mz-meta' }, `${fatteV} di ${voci.length} fatte`),
+      ...voci.map((v, i) => { const cb = h('input', { type: 'checkbox', checked: !!v.f, 'aria-label': v.t });
+        cb.addEventListener('change', () => salvaVoci(voci.map((x, j) => j === i ? { ...x, f: cb.checked } : x), cb));
+        const x = puoi ? h('button', { class: 'link mz-togli', type: 'button', 'aria-label': `Togli ${v.t}` }, '×') : null;
+        if (x) x.addEventListener('click', () => salvaVoci(voci.filter((_, j) => j !== i), x));
+        return h('div', { class: v.f ? 'checklist-voce fatta' : 'checklist-voce' }, h('label', {}, cb, h('span', {}, v.t)), x); })) : null;
+    if (!fatto) azioni.unshift(aggiungiV);
     return h('div', { class: fatto ? 'card mz fatto' : 'card mz' }, h('div', { class: 'compito-testa' }, spunta,
-      h('div', {}, h('div', { class: 'mz-titolo' }, c.titolo), targhe.length ? h('div', { class: 'mz-targhe' }, ...targhe) : null,
+      h('div', {}, h('div', { class: 'mz-titolo' }, c.titolo), targhe.length ? h('div', { class: 'mz-targhe' }, ...targhe) : null, listaV,
         c.nota ? h('details', { open: String(c.nota).length < 160 }, h('summary', { class: 'mz-meta' }, 'Dettagli'), h('p', { class: 'mz-nota' }, c.nota)) : null,
         azioni.length ? h('div', { class: 'mz-azioni link-riga' }, ...azioni) : null)));
   };
@@ -4354,7 +4540,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     const temi = [...new Set(lista.map((c) => c.etichetta).filter(Boolean))];
     const voci = responsabile ? { mie: 'Io', squadra: 'Gli altri', tutte: 'Tutti' } : null;
     const nomeG = giorno === o ? 'Oggi' : giorno === spostaG(o, 1) ? 'Domani' : giorno === spostaG(o, -1) ? 'Ieri' : giornoLungo(giorno).split(' ')[0];
-    const vai = (n) => () => { giorno = n === 0 ? o : spostaG(giorno, n); aperto = null; daTogliere = null; dipingi(); };
+    const vai = (n) => () => { giorno = n === 0 ? o : spostaG(giorno, n); aperto = null; daTogliere = null; tutteVisibili = false; dipingi(); };
     zona.replaceChildren(h('div', { class: 'mansioni' },
       h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'),
         voci ? scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Di chi') : null,
@@ -4366,7 +4552,8 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
         h('p', { class: aperte ? 'muted' : 'ok' }, aperte ? h('span', {}, h('b', {}, String(aperte)), ' da fare', fatte ? ` · ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : '') : (L.length ? `Tutto fatto ✓ · ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : 'Tutto fatto ✓')),
         aperto === 'nuovo' ? null : h('button', { class: 'btn', type: 'button', onclick: () => { aperto = 'nuovo'; daTogliere = null; dipingi(); } }, '+ Nuova cosa da fare')),
       aperto === 'nuovo' ? modulo(null) : null,
-      ...(L.length ? L.map(voce) : [h('section', { class: 'card mz vuota' }, h('p', { class: 'muted' }, 'Niente da fare in questo giorno. 🏐'))]),
+      ...(L.length ? (tutteVisibili || L.length <= 7 ? L : L.slice(0, 6)).map(voce) : [h('section', { class: 'card mz vuota' }, h('p', { class: 'muted' }, 'Niente da fare in questo giorno. 🏐'))]),
+      !tutteVisibili && L.length > 7 ? h('button', { class: 'btn vuoto', type: 'button', onclick: () => { tutteVisibili = true; dipingi(); } }, `Mostra le altre ${L.length - 6}`) : null,
       h('p', { class: 'muted mz-nota-fondo' }, 'Quelle con un giorno, se restano da fare, compaiono anche nei giorni dopo come "in ritardo". Quelle che si ripetono tornano da sole. ' +
         (responsabile ? 'Ognuno riceve ogni mattina un\'email con le sue cose di oggi e di domani, e una subito quando gli affidi qualcosa.' : 'Ogni mattina ti arriva un\'email con le cose di oggi e di domani.'))));
   };
@@ -4375,7 +4562,9 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
 }
 
 async function adminOggi(box) {
-  const [d, mia] = await Promise.all([api.oggi(), api.miaSquadra().catch(() => ({}))]);
+  const [d, mia, extra] = await Promise.all([api.oggi(), api.miaSquadra().catch(() => ({})), api.extraElenco().catch(() => [])]);
+  const extraAttesa = extra.filter((e) => e.stato === 'in_attesa').length;
+  if (extraAttesa) { d.voci = d.voci || []; d.voci.unshift({ tipo: 'extra', sezione: 'compensi', titolo: `${extraAttesa} ${extraAttesa === 1 ? 'extra da approvare' : 'extra da approvare'}`, testo: 'Gli allenatori hanno segnato delegato FIPAV, eventi o lezioni in più: scrivi quanto pagarli.' }); }
   const compiti = h('div', {}), assenze = h('div', {}), manca = h('div', {});
   const voci = (d.voci || []).filter((v) => v.tipo !== 'compiti_miei' && v.tipo !== 'compiti_squadra');
   const riep = h('button', { class: 'link', type: 'button' }, mia.riepilogo ? 'Non mandarmi più il riepilogo delle 7:30' : 'Mandami ogni mattina alle 7:30 questo riepilogo via email');
@@ -4408,7 +4597,9 @@ async function schedaAssenze(zona, { responsabile = false } = {}) {
     return h('div', { class: 'riga' }, h('b', { class: 'capo' }, `${a.mia ? 'Tu' : a.coach} · dal ${giornoBreve(a.dal)} al ${giornoBreve(a.al)}`), a.motivo ? h('p', { class: 'muted' }, a.motivo) : null,
       h('p', { class: Number(a.da_coprire) ? 'allerta' : 'ok' }, Number(a.da_coprire) ? `${a.da_coprire} ${Number(a.da_coprire) === 1 ? 'lezione ancora da coprire' : 'lezioni ancora da coprire'}${Number(a.coperte) ? ` · ${a.coperte} coperte` : ''}` : Number(a.coperte) ? `Tutte coperte (${a.coperte})` : 'Nessuna lezione da coprire'),
       a.mia || responsabile ? b : null); });
-  zona.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, responsabile ? 'ASSENZE DEGLI ALLENATORI' : 'SARÒ ASSENTE'),
+  const scoperte = elenco.filter((a) => Number(a.da_coprire)).length;
+  zona.replaceChildren(piega({ titolo: responsabile ? 'ASSENZE DEGLI ALLENATORI' : 'SARÒ ASSENTE', chiave: 'assenze-' + (responsabile ? 'r' : 'c'), aperta: false,
+      nota: scoperte ? `${scoperte} da coprire` : elenco.length ? `${elenco.length} in programma` : null },
     h('p', { class: 'muted' }, 'Segna i giorni in cui non ci sei: l\'app chiede a tutti i colleghi chi tiene ogni tua lezione, con una sola email. Tu ricevi la conferma quando qualcuno accetta.'),
     righe.length ? h('div', { class: 'lista' }, ...righe) : null,
     h('div', { class: 'date-tornei' }, campo('Dal', dal), campo('Al', al)), campo('Motivo', motivo), segna));
@@ -4470,8 +4661,7 @@ async function adminSquadra(box) {
 async function vistaCollaboratore(haScheda) {
   const zona = h('div', {});
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Le tue cose da fare'), h('p', { class: 'sub' }, 'Mutina Beach Academy')), avviso(), zona,
-    haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null,
-    h('button', { class: 'link', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
+    haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null);
   await schedaCompiti(zona, { inCima: true });
 }
 
