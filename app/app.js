@@ -2161,7 +2161,7 @@ async function adminScheda(box, id, indietro) {
     asiCard.replaceChildren(h('p', { class: 'hand' }, 'TESSERA ASI'),
       a.tessera ? h('p', { class: 'ok' }, `Tessera ${a.tessera} · stagione ${a.stagione || '?'}`) : h('p', { class: 'muted' }, 'Nessuna tessera ASI registrata per questa stagione.'),
       campo('Codice fiscale (serve ad ASI)', cf), campo('Tesserato come', ruolo),
-      h('p', { class: 'muted' }, 'Allenatori e dirigenti non pagano la quota tessera: compaiono comunque in Altro → FIPAV → "Tesseramento ASI", dove si crea la tessera.'), salvaAsi);
+      h('p', { class: 'muted' }, 'Per gli iscritti la tessera ASI è compresa nella tessera associativa annuale da 35 €: si crea quando l\'hanno pagata. Allenatori e dirigenti non la pagano: compaiono comunque in Altro → FIPAV → "Tesseramento ASI", dove si crea la tessera.'), salvaAsi);
   }).catch((e) => { console.error(e); asiCard.remove(); });
 
   const miei = new Set(p.gruppi.map((g) => g.id));
