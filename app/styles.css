@@ -326,3 +326,132 @@ label.spunta-riga { width: auto; height: auto; flex-direction: row; font-size: 1
 .aggiornamento { border-left: 3px solid #88b9f1; padding: 4px 10px; margin: 6px 0; }
 .aggiornamento p { margin: 2px 0 0; }
 .progetto-extra .row input { flex: 1; min-width: 0; }
+
+/* Foto profilo */
+.avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; overflow: hidden; background: #88b9f1; color: #343755; font-weight: 800; letter-spacing: .02em; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chi-foto { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.mia-foto { display: flex; align-items: center; gap: 16px; margin: 6px 0 10px; }
+.mia-foto p { margin: 0; }
+.nascosto { display: none; }
+
+/* ===================== TEMA CHIARO (dicembre 2026) =====================
+   Fondo chiaro, schede bianche, blu notte per titoli e testi, giallo per le azioni.
+   Le zone scure (targhe, numeri, giorno delle cose da fare, avvisi) restano scure con testo chiaro. */
+:root{--scheda:#FFFFFF;--crema:#23253D;--tenue:#5D6080;--bordo:rgba(52,55,85,.14);--fondo:#F4F5FA;
+  --alone:0 1px 3px rgba(52,55,85,.08),0 4px 16px rgba(52,55,85,.06)}
+html{color-scheme:light}
+body{background:var(--fondo);color:var(--crema)}
+h1,h2{color:var(--notte)}
+.hero{background:var(--notte);color:#fff;border-radius:0 0 28px 28px;padding-bottom:24px}
+.hero h1{color:var(--giallo)}
+.hero .sub{color:#C9CBE6}
+.marchio .brand{color:#fff}
+.card{border:1px solid var(--bordo)}
+.card.urgente,.card.chiusa,.card.oro{border:0}
+.muted{color:var(--tenue)}
+.allerta{color:#9A4A00}
+.ok{color:#1D6B45}
+.link{color:var(--notte)}
+a{color:var(--notte)}
+.btn.vuoto{color:var(--notte);border-color:var(--notte)}
+.seg button{color:var(--notte);border-color:rgba(52,55,85,.4)}
+.seg button[aria-pressed=true]{background:var(--notte);color:var(--giallo);border-color:var(--notte)}
+.card.oro .seg button[aria-pressed=true]{background:var(--notte);color:var(--giallo)}
+input,select,textarea,.mz-modulo textarea{background:#fff;color:var(--crema);border:1.5px solid rgba(52,55,85,.28)}
+input::placeholder,textarea::placeholder{color:#8A8DA8}
+input[type=checkbox],input[type=radio]{accent-color:var(--notte)}
+.riga,button.riga.cliccabile{border-top-color:var(--bordo)}
+.riga.nuova,button.riga.nuova.cliccabile{border-left-color:#E0B400}
+button.riga.cliccabile:hover{background:rgba(52,55,85,.04)}
+.total{border-top-color:var(--bordo)}
+.targa.mini.vuota{color:#6B4E00;border-color:#C9A227}
+.targa.mini.ritardo{background:#FDE2E2;color:#8A1C1C}
+.count div,.numeri div,.numeri .numero-tasto,.mz-giorno,.barra-scelta,.toast{color:#fff}
+.count span,.numeri span,.mz-giorno .muted{color:#C9CBE6}
+.mz-giorno .link{color:#fff}
+.mz-quando b{color:var(--giallo)}
+.presenza{border-color:rgba(52,55,85,.45);color:var(--notte)}
+.presenza[aria-pressed=true]{background:#5BB98C;border-color:#5BB98C;color:#0E2A1C}
+.spunta-tonda{border-color:var(--notte)}
+.spunta-tonda.fatta{background:#5BB98C;border-color:#5BB98C;color:#0E2A1C}
+.mz-togli{color:#A32A2A!important}
+.mz-meta{color:var(--tenue)}
+.gettone{border-color:rgba(52,55,85,.35)}
+.gettone[aria-pressed="true"]{background:var(--notte);color:var(--giallo);border-color:var(--notte)}
+.gia-sollecitato{color:#9A4A00}
+ol.classifica li,.partita{border-bottom-color:var(--bordo)}
+ol.classifica li.podio b,.partita .vince{color:var(--notte)}
+.nostro,li.nostro,li.nostro b{color:#24507F}
+.risultati-torneo{background:var(--fondo)}
+details.faq{border-bottom-color:var(--bordo)}
+table.tabella th,table.tabella td,.contatori th,.contatori td{border-bottom-color:var(--bordo)}
+.checklist-barra{background:rgba(52,55,85,.1)}
+.checklist-barra span{background:#5BB98C}
+.lez .conti span{background:rgba(52,55,85,.08)}
+.lez .chi{color:var(--tenue)}
+.giornata.oggi>.hand{color:var(--notte)}
+.menu-casa{background:var(--fondo)}
+.azione label.scelta{border-color:rgba(52,55,85,.3);background:#fff}
+.azione label.scelta:has(input:checked){border-color:var(--notte);background:#FEF9D6}
+.socio-modulo{border-top-color:var(--bordo)}
+.feedback-prova{background:#FEF9D6;border-color:#E0C46A}
+.demo{background:#E3EFFD;color:#24507F}
+.esci-alto{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35)}
+.versione{color:var(--tenue)}
+.mz-modulo .mz-azioni .btn,.btn{box-shadow:none}
+.btn.notte{background:var(--notte);color:var(--giallo)}
+/* Area iscritto: testata corta con foto, prossima lezione in evidenza, menu in basso */
+.hero.corta{padding:18px 20px 20px;gap:0}
+.hero-riga{display:flex;align-items:center;gap:14px}
+.hero-riga .avatar{box-shadow:0 0 0 3px var(--giallo)}
+.hero.corta .brand{font-size:11px;color:#C9CBE6;letter-spacing:1.5px}
+.hero.corta h1{font-size:30px;margin:2px 0}
+.prossima{background:var(--notte);color:#fff;border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:4px;box-shadow:0 6px 20px rgba(52,55,85,.18)}
+.prossima-etichetta{font-size:12px;font-weight:800;letter-spacing:1px;color:var(--giallo)}
+.prossima-giorno{font-family:"Lilita One",sans-serif;font-size:28px;line-height:1.1;margin-top:4px}
+.prossima-ora{font-size:18px;font-weight:700}
+.prossima-dove{font-size:14px;color:#C9CBE6}
+.prossima .azione{margin-top:10px}
+.prossima .allerta{color:var(--giallo)}
+.prossima .link{color:#fff}
+.prossima .targa.mini{background:var(--giallo);color:var(--notte)}
+.ci-sono{display:flex;gap:10px}
+.ci-sono>*{flex:1;min-height:52px;border-radius:16px;font-size:16px;margin:0!important}
+.ci-sono-si{display:flex;align-items:center;justify-content:center;background:#5BB98C;color:#0E2A1C;font-weight:800}
+.ci-sono .btn{background:transparent;color:var(--giallo);border:2px solid var(--giallo)}
+body.con-menu-basso .wrap{padding-bottom:104px}
+body.con-menu-basso .menu-casa{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;background:#fff;border-top:1px solid var(--bordo);padding:6px 8px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -4px 18px rgba(52,55,85,.08)}
+body.con-menu-basso .menu-casa .seg{max-width:520px;margin:0 auto;gap:4px}
+body.con-menu-basso .menu-casa .seg button{border:0;border-radius:14px;min-height:56px;font-size:12.5px;color:var(--tenue);background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.1}
+body.con-menu-basso .menu-casa .seg button[aria-pressed=true]{background:#FEF9D6;color:var(--notte)}
+.card.chiusa{padding:14px 16px}
+.card.chiusa .hand{font-size:20px}
+.card.chiusa .grande{font-size:17px}
+.hero.corta{padding-top:58px}
+.parte-casa{display:flex;flex-direction:column;gap:14px}
+/* La sfumatura del logo MBA: notte → azzurro → giallo, nella testata e nella prossima lezione */
+:root{--fondo:#EEF4FC}
+body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(136,185,241,0) 420px) no-repeat}
+.hero,.hero.corta{background:linear-gradient(180deg,#343755 0%,#343755 38%,#6E93CF 68%,#88B9F1 82%,#FEF18C 100%)}
+.hero.corta{padding-bottom:46px}
+.hero .sub{color:#E6E9F8}
+.prossima{background:linear-gradient(160deg,#343755 0%,#3E4A7A 55%,#5D7FB8 100%)}
+.hero,.hero.corta{background:linear-gradient(180deg,#343755 0%,#343755 60%,#6E93CF 76%,#88B9F1 86%,#FEF18C 100%)}
+.hero.corta{padding-bottom:64px}
+.chi.chi-foto{flex-wrap:nowrap;flex:1;align-items:center}
+.chi-foto>.chi{flex:1;min-width:0}
+.riga .row:has(.chi-foto){align-items:center}
+.chi-foto .targa.mini{white-space:normal}
+/* Presenze: si tocca tutta la riga, il pallino diventa verde con ✓ */
+.riga.riga-presenza{gap:2px;padding:6px 0}
+.tocco{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 12px;border-radius:16px;background:#ECEEF5;border:2px solid transparent;transition:background-color .15s,border-color .15s}
+.tocco.presente{background:#fff;border-color:#5BB98C}
+.tocco:focus-visible{outline:3px solid var(--azzurro);outline-offset:2px}
+.tocco .pallino{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid #B9BCD6;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;color:#0E2A1C}
+.tocco.presente .pallino{background:#5BB98C;border-color:#5BB98C}
+.tocco .chi-foto{flex:1;min-width:0}
+.tocco .stato-presenza{font-size:13px;font-weight:700;color:var(--tenue);white-space:nowrap}
+.tocco.presente .stato-presenza{color:#1D6B45}
+.riga-presenza .mini-link{padding-left:58px}
+.riga-presenza+.riga-presenza{border-top:0}
