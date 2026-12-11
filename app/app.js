@@ -2154,7 +2154,7 @@ async function adminScheda(box, id, indietro) {
   // Tessera ASI: codice fiscale e con che qualifica tesserarla (allenatori e dirigenti non pagano la quota)
   const asiCard = h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Carico la tessera ASI…'));
   api.admin.asiPersona(id).then((a) => {
-    const cf = h('input', { type: 'text', maxlength: 16, autocapitalize: 'characters', placeholder: 'RSSMRA80A01F257X', value: a.codice_fiscale || '' });
+    const cf = h('input', { type: 'text', maxlength: 16, autocapitalize: 'characters', placeholder: '16 lettere e numeri', value: a.codice_fiscale || '' });
     const ruolo = h('select', {}, ...Object.entries(RUOLI_ASI).map(([k, l]) => h('option', { value: k, selected: k === (a.qualifica || 'A') }, l)));
     const salvaAsi = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Salva');
     salvaAsi.addEventListener('click', async () => { salvaAsi.disabled = true; try { await api.admin.asiPersonaImposta(id, cf.value, ruolo.value); toast(ruolo.value === 'A' ? 'Salvato.' : `Salvato: su ASI sarà tesserato come ${RUOLI_ASI[ruolo.value].toLowerCase()}, senza quota tessera.`); } catch (e) { errore(e); } salvaAsi.disabled = false; });
