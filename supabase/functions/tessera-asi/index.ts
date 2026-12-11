@@ -104,7 +104,25 @@ Deno.serve(async (req) => {
     if (azione === "elenchi") {
       const jwt = await accedi();
       const prova = async (percorso: string) => { try { const d = await asi(percorso, { jwt }); return Array.isArray(d) ? d.slice(0, 40) : Array.isArray(d?.data) ? d.data.slice(0, 40) : d; } catch (e) { return { errore: e instanceof Error ? e.message.slice(0, 120) : "errore" }; } };
-      return json(req, { qualifiche: await prova("/tesseramento/qualifiche"), tipi_tessera: await prova("/tesseramento/tipi_tessera"), tipologie: await prova("/tesseramento/tipologie_tessera") });
+      // Dai tesserati della societa' si contano solo i valori dei campi di qualifica e tipo tessera (nessun dato personale esce di qui).
+      const im = stato?.impostazioni ?? {};
+      const conta: Record<string, Record<string, number>> = {};
+      let chiavi: string[] = [];
+      for (let pagina = 1; pagina <= 6; pagina++) {
+        const q = new URLSearchParams({ stagione: String(im.stagione ?? ""), codice_affiliato: String(im.codice_affiliazione ?? ""), limit: "100", page: String(pagina) });
+        let r: unknown; try { r = await asi(`/tesseramento/tesserati?${q}`, { jwt }); } catch (_e) { break; }
+        // deno-lint-ignore no-explicit-any
+        const righe: any[] = Array.isArray(r) ? r : Array.isArray((r as any)?.data) ? (r as any).data : [];
+        if (!righe.length) break;
+        if (!chiavi.length) chiavi = Object.keys(righe[0]);
+        for (const x of righe) for (const [k, v] of Object.entries(x)) {
+          if (!/qualif|tipo|tessera_tipo|categoria|ruolo/i.test(k) || /cod_tessera|codice_tessera/i.test(k)) continue;
+          const val = typeof v === "object" ? JSON.stringify(v).slice(0, 80) : String(v).slice(0, 80);
+          (conta[k] ??= {})[val] = (conta[k][val] ?? 0) + 1;
+        }
+        if (righe.length < 100) break;
+      }
+      return json(req, { campi: chiavi, valori: conta });
     }
 
     if (azione === "importa") {
