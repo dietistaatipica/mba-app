@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 86). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 88). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -40,7 +40,7 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - Nessun dato personale di iscritti nel repository: niente elenchi di nomi, email, telefoni, codici fiscali, pagamenti. Gli import di dati si fanno con file tenuti fuori da qui.
 - **Il repository è pubblico** (serve perché Netlify pubblichi le modifiche di tutti). Quindi niente email o telefoni nemmeno della squadra (allenatori, Davis, Lorena): nei file SQL si cercano le persone per nome o si usano segnaposto (`…@esempio.it`).
 - Mai cancellare dati o tabelle senza che Davis lo chieda esplicitamente e confermi.
-- Il tesseramento ASI automatico resta **spento**. Nessun messaggio WhatsApp parte senza che Davis lo mandi.
+- Il tesseramento ASI dall'app è **acceso dall'11/12/2026** (Davis/Lorena): una tessera alla volta, solo dopo l'anteprima e un sì esplicito, mai in blocco. Gli allenatori si tesserano come Tecnico/Dirigente senza pagare la quota (SQL 86). Nessun messaggio WhatsApp parte senza che Davis lo mandi.
 - I certificati medici sono dati sanitari: stanno nel bucket privato `certificati` e si aprono solo con link temporanei.
 - Certificati (SQL 71): valgono subito con la scadenza scritta dall'iscritto; il responsabile li controlla quando vuole (conferma o rimanda indietro). Quelli portati da APPpalestre valgono con la data di APPpalestre.
 
@@ -69,6 +69,12 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - Presenze mancanti (SQL 66): `lezioni_senza_presenze()` trova le lezioni passate (ultimi 7 giorni, dal 7/12/2026) senza presenze salvate; `manda_promemoria_presenze()` (pg_cron `mba-presenze`, 7:00 UTC) manda l'email all'allenatore; nell'app un riquadro rosso in cima all'area allenatore (e in "Oggi" del responsabile) le elenca.
 - Cambia allenatore (SQL 77): nella schermata delle presenze il responsabile cambia l'allenatore solo per quella lezione (`lezioni.coach_effettivo_id`, come una sostituzione) o del gruppo da quella lezione in poi (`gruppi.coach_id`; le lezioni passate restano fissate al vecchio allenatore, così i compensi non si spostano) con `cambia_allenatore_lezione()`. Dalla 78 anche gli allenatori lo fanno, solo per una lezione loro (non salvata, ultimi 7 giorni); elenco nomi con `allenatori_per_lezione()`. Avvisi a chi entra, a chi viene sostituito e all'allenatore del gruppo (mai a chi fa il cambio), e al responsabile se cambia un allenatore.
 - Storico 21 set – 6 dic 2026 portato da APPpalestre (SQL 64 + 65 fuori repo): le disdette con `recupero_chiuso` non danno recuperi.
+
+## I tuoi dati, livelli e prove (SQL 87)
+
+- `miei_dati()` / `salva_miei_dati()`: codice fiscale, sesso, nascita, residenza (e codice fiscale del genitore se minorenne). Nell'app: scheda "I tuoi dati" nel Profilo, avviso in Corsi se mancano, e prima del pagamento della proposta dopo la prova.
+- `senza_livello()` / `assegna_livello()`: chi si allena senza livello; l'allenatore lo sceglie dalla sua area, il responsabile da Iscritti.
+- In "Nuovi" la scheda "Prova fatta, non ancora iscritti" prepara il sollecito WhatsApp (lo manda il responsabile).
 
 ## Prima di consegnare una modifica
 
