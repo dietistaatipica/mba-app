@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 84). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 85). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -85,3 +85,9 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - `compiti.tipo` = `progetto` (bacheca tipo Trello: `stato` idee/da_fare/in_corso/fatto, ⭐ `importante`, checklist, `compiti_aggiornamenti`) oppure `promemoria` (cose veloci). Le schede Trello sono diventate progetti con lo stato che avevano su Trello.
 - RPC: `compito_stato`, `aggiornamenti_compito`, `aggiungi_aggiornamento`; `compito_salva` accetta `tipo` e `importante`. Spuntare un progetto = stato "fatto" (trigger `compiti_stato_allineato`).
 - Nell'app: in "Cose da fare" si sceglie "Giorno per giorno" o "Progetti" (bacheca a colonne con filtri persona, argomento, solo importanti). I progetti senza data non compaiono nella vista del giorno.
+
+## Foto profilo (SQL 84)
+
+- `iscritti.foto`, `iscritti.foto_genitore_ok`, `collaboratori.foto`; cartella privata `foto-profilo` (cartella = id utente), la vedono tutti quelli entrati nell'app con link temporanei.
+- RPC: `mia_foto`, `imposta_mia_foto(percorso, genitore_ok)` (sotto i 18 anni serve la spunta del genitore), `foto_iscritti(ids)`, `foto_squadra`.
+- Nell'app: riquadro "La tua foto" nel Profilo dell'iscritto e in fondo all'area allenatore; foto (o iniziali) nelle liste presenze.

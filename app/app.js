@@ -194,6 +194,18 @@ function apiVera() {
       const su = await sb.storage.from('foto-soci').upload(percorso, file, { contentType: file.type || 'image/jpeg', upsert: false });
       if (su.error) { console.error(su.error); throw new Error(/size|large|exceed/i.test(su.error.message) ? 'La foto è troppo grande.' : /mime|type/i.test(su.error.message) ? 'Usa una foto (JPG, PNG o WEBP).' : 'La foto non si è caricata: riprova.'); }
       return percorso; },
+    async miaFoto() { return ok(await sb.rpc('mia_foto')); },
+    async impostaMiaFoto(percorso, genitoreOk) { ok(await sb.rpc('imposta_mia_foto', { percorso: percorso || '', genitore_ok: !!genitoreOk })); },
+    async caricaFotoProfilo(file) {
+      const { data: { user } } = await sb.auth.getUser(); if (!user) throw new Error('Accesso scaduto: entra di nuovo.');
+      const percorso = `${user.id}/${Date.now()}.jpg`;
+      const su = await sb.storage.from('foto-profilo').upload(percorso, file, { contentType: 'image/jpeg', upsert: false });
+      if (su.error) { console.error(su.error); throw new Error(/size|large|exceed/i.test(su.error.message) ? 'La foto è troppo grande.' : 'La foto non si è caricata: riprova.'); }
+      return percorso; },
+    async fotoIscritti(ids) { return ids.length ? (ok(await sb.rpc('foto_iscritti', { ids })) || {}) : {}; },
+    async fotoSquadra() { return ok(await sb.rpc('foto_squadra')) || {}; },
+    async linkFotoProfilo(percorsi) { const p = [...new Set(percorsi.filter(Boolean))]; if (!p.length) return {};
+      const firme = ok(await sb.storage.from('foto-profilo').createSignedUrls(p, 3600)) || []; const m = {}; firme.forEach((f, k) => { if (f && f.signedUrl) m[p[k]] = f.signedUrl; }); return m; },
     async linkFoto(percorsi) { const p = [...new Set(percorsi.filter(Boolean))]; if (!p.length) return {};
       const firme = ok(await sb.storage.from('foto-soci').createSignedUrls(p, 3600)) || []; const m = {}; firme.forEach((f, k) => { if (f && f.signedUrl) m[p[k]] = f.signedUrl; }); return m; },
     async risultatiTorneo(ente, codice) { return ok(await sb.rpc('risultati_torneo', { ente_dato: ente, codice_dato: codice })); },
@@ -454,6 +466,7 @@ function apiDemo() {
     { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false },
     { id: 'k5', nome: 'Max', email: 'max@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false, permessi: [] }];
   const gg = (n) => dataISO(new Date(Date.now() + n * 864e5));
+  const demoMiaFoto = { percorso: null, iscritto: true, squadra: false, minorenne: false, genitore_ok: false, nome: 'Giulia', cognome: 'Bertolani' };
   const demoAggiornamenti = [{ id: 'u1', compito_id: 't1', testo: 'Chiesto il preventivo a due fornitori', autore: 'Davis', creato_il: new Date(Date.now() - 864e5).toISOString(), mio: true }];
   const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena', tipo: 'progetto', stato: 'in_corso', importante: true, checklist: [{ t: 'Chiedere il preventivo', f: true }, { t: 'Scegliere il modello', f: false }, { t: 'Ordinare', f: false }] },
     { id: 't2', titolo: 'Locandina torneo di Natale', etichetta: 'Tornei', coinvolti: ['k3'], coinvolti_nomi: ['Lorena Nania'], scade_il: gg(-1), assegnato_a: 'k4', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
@@ -753,6 +766,12 @@ function apiDemo() {
         cellulare: d.cellulare || b.io.cellulare, mostra_numero: d.mostra_numero, mostra_storico: d.mostra_storico, nome_classifiche: d.nome_classifiche || null, storico: { podi: 0, vittorie: 0, top5: 0, tornei: 0, piazzamenti: [] } };
       return d.genere === 'F' && d.livello === 'podi_l1' ? 1 : 0; },
     async fotoSocio(file) { const u = URL.createObjectURL(file); demoFotoSoci[u] = u; return u; },
+    async miaFoto() { return { ...demoMiaFoto }; },
+    async impostaMiaFoto(percorso, genitoreOk) { if (percorso && demoMiaFoto.minorenne && !genitoreOk) throw new Error('Hai meno di 18 anni: serve la spunta "il genitore è d\'accordo"'); demoMiaFoto.percorso = percorso || null; demoMiaFoto.genitore_ok = !!genitoreOk; },
+    async caricaFotoProfilo(file) { return URL.createObjectURL(file); },
+    async fotoIscritti(ids) { const m = {}; ids.forEach((id, k) => { if (k % 3 === 0) m[id] = demoFoto(['#fef18c', '#bfe3f4', '#f7c9a9'][k % 3], ''); }); return m; },
+    async fotoSquadra() { return {}; },
+    async linkFotoProfilo(p) { const m = {}; p.forEach((x) => { if (x) m[x] = x; }); return m; },
     async linkFoto(p) { const m = {}; p.forEach((x, k) => { if (!x) return; m[x] = demoFotoSoci[x] || demoFoto(['#fef18c', '#bfe3f4', '#f7c9a9'][k % 3], 'Foto di esempio'); }); return m; },
     async risultatiTorneo(ente, codice) { return { torneo: { ente, codice, nome: 'Torneo di esempio', tipologia: 'Serie Beach 1', dal: dataISO(new Date(Date.now() - 6 * 864e5)), citta: 'Bologna', link: 'https://www.federvolley.it' },
       classifica: [{ posizione: 1, coppia: 'Drago - Lucca', giocatori: ['Guglielmo Drago', 'Davide Lucca'] }, { posizione: 2, coppia: 'Paglia - Andreello', giocatori: [] }, { posizione: 3, coppia: 'Travaglia - Isenburg', giocatori: [] }, { posizione: 5, coppia: 'Rossi - Bianchi', giocatori: [] }],
@@ -1491,7 +1510,7 @@ async function vistaCasa(daIscritto = false) {
           h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
         schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
       community: [schedaBacheca(false), schedaSocial(), schedaPremi(premi, ricarica), schedaPortaAmico(amicoK)],
-      profilo: [h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
+      profilo: [schedaMiaFoto(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Nome'), h('b', {}, `${io.nome} ${io.cognome}`)),
         SEDI[io.sede_id] ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Sede'), h('b', {}, SEDI[io.sede_id])) : null,
         io.livello ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Livello'), h('b', {}, LIVELLI[io.livello] || io.livello)) : null, ...campiProfilo(io)),
@@ -2442,12 +2461,14 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     carica();
     return box;
   })() : null;
+  const avatari = {};
   const righe = g.iscritti.map((p) => {
     const avvisi = [p.extra ? 'Solo per oggi' : null, p.prova ? 'Prova gratuita' : null, p.pak ? 'Pak 11' : null, p.recupero ? 'Recupero' : null, p.presenza === 'annullato_da_iscritto' ? 'Ha avvisato che non viene' : null,
       p.certificato === 'scaduto' ? 'Certificato scaduto' : p.certificato === 'mancante' ? 'Certificato mancante' : null].filter(Boolean);
     const linkScheda = lezioniApriScheda ? h('button', { class: 'link piccolo', type: 'button', onclick: () => lezioniApriScheda(p.id) }, 'Scheda ›') : null;
     const tel = scrivibile && p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, '📞 ' + p.cellulare) : null;
-    const nome = h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a)));
+    const av = avatar(p.nome, p.cognome, null, 40); if (p.id) avatari[p.id] = av;
+    const nome = h('span', { class: 'chi chi-foto' }, av, h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a))));
     const sotto = linkScheda || tel ? h('div', { class: 'link-riga mini-link' }, linkScheda, tel) : null;
     if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null), sotto, togliExtra(p));
     const b = h('button', { class: 'presenza', type: 'button' });
@@ -2457,6 +2478,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, b), sotto, p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
       p.prova ? feedbackProva(p) : null, togliExtra(p));
   });
+  riempiAvatarIscritti(avatari);
   const salva = scrivibile && g.iscritti.length ? h('button', { class: 'btn', type: 'button', onclick: async () => {
     salva.disabled = true;
     const presenti = [...stato].filter(([, v]) => v === 'presente').map(([k]) => k), assenti = [...stato].filter(([, v]) => v === 'assente').map(([k]) => k);
@@ -2661,6 +2683,7 @@ async function vistaCoach(nome, haScheda, daResponsabile = false) {
   if (mio) { const cf = h('div', {}), as = h('div', {}); sost.before(cf); sost.after(as); await Promise.all([schedaCompiti(cf, { inCima: true }), schedaAssenze(as)]); }
   await vistaLezioni(box, { dopoAzione: dopoLezione });
   if (!daResponsabile || nome) await schedaMieiCompensi(comp);
+  if (!daResponsabile) comp.after(schedaMiaFoto());
 }
 
 async function adminLezioni(box) {
@@ -3561,6 +3584,60 @@ async function rimpicciolisci(file) {
     const piccola = await new Promise((fatto) => tela.toBlob(fatto, 'image/jpeg', 0.82));
     return piccola || file;
   } catch (e) { console.error(e); return file; }
+}
+
+// Foto profilo: ritaglio quadrato 480 px, così si carica in fretta.
+async function fotoQuadrata(file) {
+  const img = await createImageBitmap(file); const lato = Math.min(img.width, img.height);
+  const tela = document.createElement('canvas'); tela.width = 480; tela.height = 480;
+  tela.getContext('2d').drawImage(img, (img.width - lato) / 2, (img.height - lato) / 2, lato, lato, 0, 0, 480, 480);
+  const b = await new Promise((fatto) => tela.toBlob(fatto, 'image/jpeg', 0.85));
+  if (!b) throw new Error('Questa foto non si legge: provane un\'altra.');
+  return b;
+}
+const iniziali = (nome, cognome) => `${(nome || '').trim().charAt(0)}${(cognome || '').trim().charAt(0)}`.toUpperCase() || '?';
+function avatar(nome, cognome, url, lato = 40) {
+  const el = h('span', { class: 'avatar', style: `width:${lato}px;height:${lato}px;font-size:${Math.round(lato * 0.38)}px`, 'aria-hidden': 'true' }, iniziali(nome, cognome));
+  if (url) metti(el, url);
+  return el;
+}
+function metti(el, url) { const testo = el.textContent; const img = h('img', { src: url, alt: '' }); img.addEventListener('error', () => { el.textContent = testo; }); el.replaceChildren(img); }
+// Riempie gli avatar di una lista di iscritti: { id: elemento }.
+async function riempiAvatarIscritti(mappa) {
+  try {
+    const ids = Object.keys(mappa); if (!ids.length) return;
+    const percorsi = await api.fotoIscritti(ids); const link = await api.linkFotoProfilo(Object.values(percorsi));
+    for (const [id, p] of Object.entries(percorsi)) if (link[p] && mappa[id]) metti(mappa[id], link[p]);
+  } catch (e) { console.error(e); }
+}
+// La mia foto: si carica dalla pagina dell'iscritto e da quella dell'allenatore.
+function schedaMiaFoto() {
+  const zona = h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Carico la tua foto…'));
+  const disegna = async () => {
+    let f; try { f = await api.miaFoto(); } catch (e) { console.error(e); zona.remove(); return; }
+    if (!f || (!f.iscritto && !f.squadra)) { zona.remove(); return; }
+    let url = null; if (f.percorso) { try { url = (await api.linkFotoProfilo([f.percorso]))[f.percorso]; } catch (e) { console.error(e); } }
+    const scegli = h('input', { type: 'file', accept: 'image/*', class: 'nascosto', 'aria-label': 'Scegli una foto' });
+    const genitore = h('input', { type: 'checkbox', checked: !!f.genitore_ok });
+    const carica = h('button', { class: 'btn', type: 'button' }, url ? 'Cambia foto' : 'Metti una foto');
+    carica.addEventListener('click', () => {
+      if (f.minorenne && !genitore.checked) { toast('Prima spunta "il genitore è d\'accordo".'); return; }
+      scegli.click(); });
+    scegli.addEventListener('change', async () => {
+      const file = scegli.files && scegli.files[0]; if (!file) return;
+      carica.disabled = true; carica.textContent = 'Carico…';
+      try { const piccola = await fotoQuadrata(file); const p = await api.caricaFotoProfilo(piccola); await api.impostaMiaFoto(p, genitore.checked); toast('Foto messa: ora la vedono tutti nell\'app.'); await disegna(); }
+      catch (e) { errore(e); carica.disabled = false; carica.textContent = url ? 'Cambia foto' : 'Metti una foto'; } });
+    const togli = url ? h('button', { class: 'link', type: 'button' }, 'Togli la foto') : null;
+    if (togli) togli.addEventListener('click', async () => { togli.disabled = true; try { await api.impostaMiaFoto(null, false); toast('Foto tolta.'); await disegna(); } catch (e) { errore(e); togli.disabled = false; } });
+    zona.replaceChildren(h('p', { class: 'hand' }, 'LA TUA FOTO'),
+      h('div', { class: 'mia-foto' }, avatar(f.nome, f.cognome, url, 88),
+        h('p', { class: 'muted' }, url ? 'La vedono gli allenatori e gli altri iscritti nell\'app: così ti riconoscono in campo.' : 'Metti una foto del viso: gli allenatori ti riconoscono subito, anche quando vieni a recuperare.')),
+      f.minorenne ? h('label', { class: 'spunta-riga' }, genitore, h('span', { class: 'mz-spunta-testo' }, 'Ho meno di 18 anni: il genitore è d\'accordo a mettere la foto')) : null,
+      scegli, h('div', { class: 'mz-azioni' }, carica, togli));
+  };
+  disegna();
+  return zona;
 }
 
 // Bacheca: foto e video degli iscritti. La vede solo chi e' entrato nell'app.
