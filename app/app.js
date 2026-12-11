@@ -1091,7 +1091,7 @@ const VERSIONE = '70 dell\'11 dicembre';
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
   h('button', { class: 'esci-alto', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
-const mostra = (...nodi) => { app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
+const mostra = (...nodi) => { document.body.classList.remove('con-menu-basso'); app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 // Scegli il PIN: la prossima volta si entra con email + PIN, senza aspettare il codice
 function vistaPin() {
   const uno = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, placeholder: '••••••' });
@@ -1505,7 +1505,7 @@ async function vistaCasa(daIscritto = false) {
     const ricarica = () => vistaCasa(daIscritto);
     const parti = {
       corsi: [...allenamenti, schedaPak(pak, ricarica, offerta), schede, schedaRate(rate, ricarica), schedaCertificato(cert, ricarica), schedaTesseraAsi(tesseraAsi)],
-      tornei: [...schedeEventi(eventi, io, ricarica),
+      tornei: [schedaDiretta(), ...schedeEventi(eventi, io, ricarica),
         evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
           h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
         schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
@@ -1520,12 +1520,15 @@ async function vistaCasa(daIscritto = false) {
     const mostraParte = (k) => { parteCasa = k; corpo.replaceChildren(...parti[k].flat().filter(Boolean)); };
     mostraParte(parteCasa);
     const menuCasa = h('nav', { class: 'menu-casa', 'aria-label': 'Sezioni' }, scelta(PARTI_CASA, parteCasa, (k) => { mostraParte(k); if (menuCasa.getBoundingClientRect().top < 0) corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Sezioni'));
-    mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, `Ciao ${io.nome}`),
-      SEDI[io.sede_id] ? h('p', { class: 'sub' }, SEDI[io.sede_id]) : null), avviso(), schedaChiusure(), schedaDiretta(),
-      menuCasa,
+    const mioAvatar = avatar(io.nome, io.cognome, null, 52);
+    api.miaFoto().then(async (f) => { if (f && f.percorso) { const l = await api.linkFotoProfilo([f.percorso]); if (l[f.percorso]) metti(mioAvatar, l[f.percorso]); } }).catch(() => {});
+    mostra(h('div', { class: 'hero corta' }, h('div', { class: 'hero-riga' }, mioAvatar, h('div', {}, h('p', { class: 'brand' }, 'MUTINA BEACH ACADEMY'), h('h1', {}, `Ciao ${io.nome}`),
+      SEDI[io.sede_id] ? h('p', { class: 'sub' }, [SEDI[io.sede_id], io.livello ? LIVELLI[io.livello] || io.livello : null].filter(Boolean).join(' · ')) : null))), avviso(), schedaChiusure(),
       corpo,
+      menuCasa,
       ruolo === 'admin' ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna all\'area responsabile') : null,
       ruolo === 'coach' ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna alle mie lezioni') : null, esci);
+    document.body.classList.add('con-menu-basso');
     if (ricontrolli > 0 && inRegistrazione()) { ricontrolli--; setTimeout(() => { if (inRegistrazione()) vistaCasa(daIscritto); }, 5000); }
   } catch (e) { errore(e); vistaAccesso(); }
 }
@@ -4468,7 +4471,7 @@ function schedeAllenamenti(area, ricarica) {
   const fai = (b, azione, messaggio) => async () => { b.disabled = true; try { await azione(); toast(messaggio); await ricarica(); } catch (e) { errore(e); b.disabled = false; } };
   const quando = (x) => `${giornoLungo(x.giorno)} · ${x.inizia} – ${x.finisce}`;
   const dove = (x) => [x.campo, SEDI[x.sede_id], x.coach ? `con ${x.coach}` : null].filter(Boolean).join(' · ');
-  const rigaAllenamento = (x) => {
+  const rigaAllenamento = (x, prima = false) => {
     const zona = h('div', { class: 'azione' });
     if (x.annullata) zona.append(h('p', { class: 'allerta' }, 'Annullata dalla scuola.'));
     else if (x.recupero) {
@@ -4479,13 +4482,20 @@ function schedeAllenamenti(area, ricarica) {
       zona.append(h('p', { class: 'allerta' }, x.recuperata ? 'Hai avvisato che non ci sei. Recupero già prenotato.' : 'Hai avvisato che non ci sei.'));
       if (!x.iniziata && !x.recuperata) { const b = h('button', { class: 'link', type: 'button' }, 'Alla fine ci sono'); b.addEventListener('click', fai(b, () => api.ciSono(x.gruppo_id, x.giorno), 'Perfetto, ti aspettiamo.')); zona.append(b); }
     } else if (!x.iniziata) {
-      const b = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Non ci sono');
-      b.addEventListener('click', fai(b, () => api.nonCiSono(x.gruppo_id, x.giorno), 'Segnato. Hai un recupero da usare.')); zona.append(b);
+      const b = h('button', { class: prima ? 'btn' : 'btn vuoto piccolo', type: 'button' }, 'Non ci sono');
+      b.addEventListener('click', fai(b, () => api.nonCiSono(x.gruppo_id, x.giorno), 'Segnato. Hai un recupero da usare.'));
+      if (prima) zona.append(h('div', { class: 'ci-sono' }, h('span', { class: 'ci-sono-si' }, '✓ Ci sono'), b)); else zona.append(b);
     } else zona.append(h('p', { class: 'muted' }, 'In corso o già fatta.'));
+    if (prima) return h('div', { class: 'prossima' }, h('p', { class: 'prossima-etichetta' }, 'LA TUA PROSSIMA LEZIONE'),
+      h('p', { class: 'prossima-giorno capo' }, giornoLungo(x.giorno)), h('p', { class: 'prossima-ora' }, `ore ${x.inizia} – ${x.finisce}`), h('p', { class: 'prossima-dove' }, dove(x)), zona);
     return h('div', { class: 'riga' }, h('b', { class: 'capo' }, quando(x)), h('p', { class: 'muted' }, dove(x)), zona);
   };
-  const allenamenti = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'I TUOI ALLENAMENTI'),
-    area.allenamenti.length ? h('div', { class: 'lista' }, ...area.allenamenti.map(rigaAllenamento))
+  const [primaL, ...poi] = area.allenamenti;
+  const allenamenti = area.allenamenti.length ? h('div', { class: 'pagina' }, rigaAllenamento(primaL, true),
+    poi.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'LE PROSSIME'), h('div', { class: 'lista' }, ...poi.map((x) => rigaAllenamento(x))),
+      h('p', { class: 'muted' }, 'Se non puoi venire, avvisa prima che la lezione inizi: così puoi recuperarla.')) : null)
+  : h('section', { class: 'card' }, h('p', { class: 'hand' }, 'I TUOI ALLENAMENTI'),
+    area.allenamenti.length ? h('div', { class: 'lista' }, ...area.allenamenti.map((x) => rigaAllenamento(x)))
       : h('p', { class: 'muted' }, area.gruppi ? 'Nessuna lezione nei prossimi 14 giorni.' : 'Non sei ancora in un gruppo. Ti inserisce il responsabile appena il gruppo è definito.'),
     area.allenamenti.length ? h('p', { class: 'muted' }, 'Se non puoi venire, avvisa prima che la lezione inizi: così puoi recuperarla.') : null);
 
