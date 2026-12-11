@@ -1086,12 +1086,12 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '71 dell\'11 dicembre';
+const VERSIONE = '72 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
   h('button', { class: 'esci-alto', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
-const mostra = (...nodi) => { document.body.classList.remove('con-menu-basso'); app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
+const mostra = (...nodi) => { document.body.classList.remove('con-menu-basso', 'area-admin'); app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 // Scegli il PIN: la prossima volta si entra con email + PIN, senza aspettare il codice
 function vistaPin() {
   const uno = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, placeholder: '••••••' });
@@ -4318,6 +4318,21 @@ function menuAdmin(voci, quale, apri) {
   }, 'Sezioni');
   return h('nav', { 'aria-label': 'Sezioni', class: 'menu-admin' }, sopra, sotto);
 }
+// Sul computer: menu fisso a sinistra con tutte le sezioni (sul telefono resta il menu in alto).
+const ICONE_ADMIN = { oggi: '☀', nuovi: '✚', lezioni: '▦', iscritti: '◉', rinnovi: '↻', gruppi: '◎', pagamenti: '€', eventi: '★', fipav: '◆', promo: '%', compensi: '≡', avvisi: '✉', squadra: '☺' };
+function menuLaterale(voci, quale, apri, nome) {
+  const pulsanti = {};
+  const segna = (k) => Object.entries(pulsanti).forEach(([kk, b]) => b.setAttribute('aria-current', kk === k ? 'page' : 'false'));
+  const ordine = [...PRINCIPALI_ADMIN.filter((k) => voci[k]), ...Object.keys(voci).filter((k) => !PRINCIPALI_ADMIN.includes(k))];
+  const voce = (k) => { const [, testo, n] = String(voci[k]).match(/^(.*?)(?: \((\d+)\))?$/) || [null, voci[k]];
+    const b = h('button', { type: 'button', class: 'lat-voce' }, h('span', { class: 'lat-icona', 'aria-hidden': 'true' }, ICONE_ADMIN[k] || '•'), h('span', { class: 'lat-testo' }, testo), n ? h('span', { class: 'lat-conto' }, n) : null);
+    b.addEventListener('click', () => { segna(k); apri(k); window.scrollTo({ top: 0 }); }); pulsanti[k] = b; return b; };
+  const nav = h('nav', { class: 'menu-laterale', 'aria-label': 'Sezioni (computer)' },
+    h('div', { class: 'lat-marchio' }, h('img', { src: 'icons/icona_MBA_192.png', alt: '', width: 40, height: 40 }), h('div', {}, h('b', {}, 'Mutina Beach'), h('span', {}, 'Area responsabile'))),
+    ...ordine.slice(0, PRINCIPALI_ADMIN.length).map(voce), h('p', { class: 'lat-gruppo' }, 'Altre sezioni'), ...ordine.slice(PRINCIPALI_ADMIN.length).map(voce));
+  segna(quale);
+  return nav;
+}
 async function vistaAdmin(quale = 'oggi', haScheda = false) {
   loggato = true;
   if (quale !== 'lezioni') document.body.classList.remove('largo');
@@ -4341,12 +4356,13 @@ async function vistaAdmin(quale = 'oggi', haScheda = false) {
     try { await SCHEDE_ADMIN[k][1](qui); } catch (e) { if (qui === attuale) { errore(e); qui.replaceChildren(h('p', { class: 'muted' }, 'Pagina non caricata. Riprova tra poco.')); } }
   };
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Area responsabile'), h('p', { class: 'sub' }, 'Rinnovi, lezioni, gruppi e tesseramenti')),
-    avviso(), menuAdmin(voci, quale, apri), box,
+    avviso(), menuLaterale(voci, quale, apri), menuAdmin(voci, quale, apri), box,
     h('button', { class: 'link', type: 'button', onclick: async () => { document.body.classList.remove('largo'); let c = null; try { c = await api.mioCoach(); } catch (e) { console.error(e); } vistaCoach(c && c.nome, haScheda, true).catch(errore); } }, 'Vai all’area allenatori'),
     h('button', { class: 'link', type: 'button', onclick: async () => {
       if (!haScheda) { if (!confirm('Per vedere l\'area iscritto ti serve una scheda iscritto: la collego a quella con la tua email, o te ne creo una. Va bene?')) return;
         try { await api.creaMiaScheda(); } catch (e) { errore(e); return; } }
       document.body.classList.remove('largo'); vistaCasa(true); } }, 'Vai all\'area iscritto'));
+  document.body.classList.add('area-admin');
   await apri(quale);
 }
 
@@ -4748,7 +4764,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     const ord = (a, b) => (!!b.importante - !!a.importante) || String(a.scade_il || '9999').localeCompare(String(b.scade_il || '9999')) || a.titolo.localeCompare(b.titolo, 'it');
     return Object.entries(STATI_PROGETTO).map(([k, nome]) => {
       const dentro = progetti.filter((c) => (c.stato || 'da_fare') === k).sort(ord);
-      return piega({ titolo: `${nome.toUpperCase()} (${dentro.length})`, chiave: 'bacheca-' + k, aperta: k !== 'fatto' && k !== 'idee', classe: 'card colonna-progetti' },
+      return piega({ titolo: `${nome.toUpperCase()} (${dentro.length})`, chiave: (window.innerWidth >= 1100 ? 'bacheca-pc-' : 'bacheca-') + k, aperta: window.innerWidth >= 1100 || (k !== 'fatto' && k !== 'idee'), classe: 'card colonna-progetti' },
         ...(dentro.length ? dentro.map((c) => voce({ c, fatto: !!c.fatto_il }, true)) : [h('p', { class: 'muted' }, k === 'fatto' ? 'Niente di fatto negli ultimi 30 giorni.' : 'Vuota.')]));
     });
   };
@@ -4770,7 +4786,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
           h('p', { class: 'muted' }, 'I progetti grandi (come su Trello): li sposti da una colonna all\'altra, spunti la checklist e scrivi gli aggiornamenti. Le cose veloci restano in "Giorno per giorno".'),
           aperto === 'nuovo' ? null : h('button', { class: 'btn', type: 'button', onclick: () => { aperto = 'nuovo'; daTogliere = null; dipingi(); } }, '+ Nuovo progetto')),
         aperto === 'nuovo' ? modulo(null) : null,
-        ...bacheca()));
+        h('div', { class: 'bacheca-colonne' }, ...bacheca())));
       return;
     }
     zona.replaceChildren(h('div', { class: 'mansioni' },

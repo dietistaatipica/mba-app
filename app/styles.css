@@ -455,3 +455,55 @@ body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(1
 .tocco.presente .stato-presenza{color:#1D6B45}
 .riga-presenza .mini-link{padding-left:58px}
 .riga-presenza+.riga-presenza{border-top:0}
+
+/* ===================== COMPUTER: area responsabile =====================
+   Da 1000 px in su: menu fisso a sinistra, contenuto largo, Oggi in due colonne, Progetti a colonne come Trello. */
+.menu-laterale{display:none}
+@media (min-width:1000px){
+  body.area-admin .wrap{max-width:none;margin:0;padding:0 0 40px 268px;display:block}
+  body.area-admin .wrap>*{max-width:1240px;margin-left:auto;margin-right:auto;padding-left:36px;padding-right:36px;box-sizing:border-box}
+  body.area-admin .wrap>*+*{margin-top:18px}
+  body.area-admin .menu-admin{display:none}
+  body.area-admin .menu-laterale{display:flex;flex-direction:column;gap:2px;position:fixed;left:0;top:0;bottom:0;width:248px;max-width:none;margin:0;padding:22px 14px;box-sizing:border-box;overflow-y:auto;background:linear-gradient(180deg,#343755 0%,#343755 70%,#4C6496 88%,#88B9F1 100%);color:#fff;z-index:30}
+  .lat-marchio{display:flex;align-items:center;gap:12px;padding:0 8px 20px}
+  .lat-marchio img{border-radius:12px;box-shadow:0 0 0 2px var(--giallo)}
+  .lat-marchio b{display:block;font-family:"Lilita One",sans-serif;font-weight:400;font-size:19px;color:#fff}
+  .lat-marchio span{font-size:12px;color:#C9CBE6}
+  .lat-gruppo{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#C9CBE6;margin:16px 10px 6px}
+  .lat-voce{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;color:#fff;font-weight:600;font-size:15px}
+  .lat-voce:hover{background:rgba(255,255,255,.08)}
+  .lat-voce:focus-visible{outline:3px solid var(--giallo);outline-offset:1px}
+  .lat-voce[aria-current=page]{background:var(--giallo);color:var(--notte);font-weight:800}
+  .lat-icona{width:22px;text-align:center;font-size:16px}
+  .lat-testo{flex:1}
+  .lat-conto{background:var(--giallo);color:var(--notte);border-radius:999px;font-size:12px;font-weight:800;padding:1px 8px}
+  .lat-voce[aria-current=page] .lat-conto{background:var(--notte);color:var(--giallo)}
+  /* testata corta in alto */
+  body.area-admin .hero{border-radius:0 0 24px 24px;padding-top:22px;padding-bottom:34px;background:linear-gradient(180deg,#343755 0%,#343755 55%,#6E93CF 80%,#FEF18C 100%)}
+  body.area-admin .hero .marchio{display:none}
+  body.area-admin .hero h1{font-size:34px}
+  body.area-admin .barra-alto{position:fixed;top:14px;right:24px;max-width:none;padding:0;margin:0}
+  body.area-admin .barra-alto .esci-alto{position:static}
+  body.area-admin .seg{display:flex;flex-wrap:wrap;gap:8px}
+  body.area-admin .seg button{flex:0 0 auto;padding:0 18px;min-height:40px}
+  body.area-admin .card select{max-width:360px}
+  body.area-admin .hero{padding-bottom:26px}
+  /* Oggi: due colonne (cose da fare a sinistra, il resto a destra) */
+  body.area-admin .pagina:has(>div>.mansioni){display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}
+  body.area-admin .pagina:has(>div>.mansioni)>*{grid-column:2;min-width:0}
+  body.area-admin .pagina:has(>div>.mansioni)>div:has(>.mansioni){grid-column:1;grid-row:span 6}
+  body.area-admin .pagina:has(>div>.mansioni)>div:has(>.card.urgente),body.area-admin .pagina:has(>div>.mansioni)>.card.chiusa,body.area-admin .pagina:has(>div>.mansioni)>*:has(.card.chiusa){grid-column:1 / -1}
+  body.area-admin .pagina:has(>div>.mansioni)>div:empty{display:none}
+  body.area-admin .pagina:has(.bacheca-colonne){grid-template-columns:1fr}
+  body.area-admin .pagina:has(.bacheca-colonne)>*{grid-column:1 / -1!important;grid-row:auto!important}
+  /* tabelle e liste respirano */
+  body.area-admin table.tabella{font-size:15px}
+  body.area-admin .riga{padding:12px 4px}
+}
+/* Progetti: colonne affiancate come su Trello */
+@media (min-width:1100px){
+  .bacheca-colonne{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+  .bacheca-colonne>*{background:#E3E9F5;border-radius:18px;padding:12px;margin:0!important}
+  .bacheca-colonne .card.mz{box-shadow:0 1px 3px rgba(52,55,85,.08)}
+}
+@media (max-width:1099px){.bacheca-colonne{display:flex;flex-direction:column;gap:10px}}
