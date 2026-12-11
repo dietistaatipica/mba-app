@@ -140,7 +140,7 @@ function apiVera() {
     },
     async lezioni(giorno, tutti) { return ok(await sb.rpc('lezioni_del_giorno', { giorno_richiesto: giorno, tutti: !!tutti })); },
     async lezioniDaSegnare() { return ok(await sb.rpc('mie_lezioni_senza_presenze')) || []; },
-    async prossimeChiusure() { const oggi = dataISO(new Date()); return ok(await sb.from('chiusure').select('giorno,motivo').gte('giorno', oggi).lte('giorno', sposta(oggi, 14)).order('giorno')) || []; },
+    async prossimeChiusure() { const oggi = dataISO(new Date()); return ok(await sb.from('chiusure').select('giorno,motivo').gte('giorno', oggi).lte('giorno', sposta(oggi, 60)).order('giorno')) || []; },   // 60 giorni: una pausa che inizia entro 14 giorni si vede intera
     async settimana(lunedi, sede) { return ok(await sb.rpc('settimana_lezioni', { lunedi, sede })); },
     async dettaglioLezione(gruppo, giorno) { return ok(await sb.rpc('dettaglio_lezione', { gruppo, giorno_lezione: giorno })); },
     async salvaPresenze(gruppo, giorno, presenti, assenti) { return ok(await sb.rpc('salva_presenze', { gruppo, giorno_lezione: giorno, presenti, assenti })); },
@@ -1060,7 +1060,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '67 dell\'11 dicembre';
+const VERSIONE = '68 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
@@ -2472,6 +2472,10 @@ function schedaChiusure() {
     const periodi = [];
     for (const x of lista) { const u = periodi[periodi.length - 1]; if (u && sposta(u.al, 1) === x.giorno) { u.al = x.giorno; u.motivi.add(x.motivo); } else periodi.push({ dal: x.giorno, al: x.giorno, motivi: new Set([x.motivo]) }); }
     const oggi = dataISO(new Date());
+    // si mostrano solo le chiusure che iniziano entro 14 giorni, ma fino all'ultimo giorno (prima la pausa di Natale sembrava finire il 25)
+    const vicini = periodi.filter((p) => p.dal <= sposta(oggi, 14));
+    if (!vicini.length) return;
+    periodi.splice(0, periodi.length, ...vicini);
     const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
     const quando = (p) => p.dal === p.al ? maiuscola(giornoLungo(p.dal)) : sposta(p.dal, 1) === p.al ? `${maiuscola(giornoLungo(p.dal))} e ${giornoLungo(p.al)}` : `Da ${giornoLungo(p.dal)} a ${giornoLungo(p.al)}`;
     const perche = (p) => [...p.motivi].filter((m) => m && m !== 'Chiusura').join(', ');
