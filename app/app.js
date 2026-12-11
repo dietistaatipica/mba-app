@@ -17,6 +17,9 @@ function apiVera() {
     async entraConPin(email, pin) { const r = await sb.auth.signInWithPassword({ email, password: pin }); if (r.error) throw new Error(/invalid/i.test(r.error.message) ? 'Email o PIN sbagliati. Se non hai ancora scelto un PIN, entra con il codice via email.' : r.error.message); },
     async impostaPin(pin) { const r = await sb.auth.updateUser({ password: pin }); if (r.error) throw new Error(/same/i.test(r.error.message) ? 'È già il tuo PIN.' : /weak|short|length/i.test(r.error.message) ? 'PIN troppo semplice: scegline un altro di 6 cifre.' : r.error.message); },
     async compitoChecklist(id, voci) { return ok(await sb.rpc('compito_checklist', { compito: id, voci })); },
+    async compitoStato(id, stato) { ok(await sb.rpc('compito_stato', { compito: id, nuovo_stato: stato })); },
+    async aggiornamenti(id) { return ok(await sb.rpc('aggiornamenti_compito', { compito: id })) || []; },
+    async aggiungiAggiornamento(id, testo) { ok(await sb.rpc('aggiungi_aggiornamento', { compito: id, testo_dato: testo })); },
     async creaMiaScheda() { return ok(await sb.rpc('crea_mia_scheda')); },
     async esci() { await sb.auth.signOut(); },
     async collega() { return ok(await sb.rpc('collegami')); },
@@ -451,7 +454,8 @@ function apiDemo() {
     { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false },
     { id: 'k5', nome: 'Max', email: 'max@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false, permessi: [] }];
   const gg = (n) => dataISO(new Date(Date.now() + n * 864e5));
-  const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena', checklist: [{ t: 'Chiedere il preventivo', f: true }, { t: 'Scegliere il modello', f: false }, { t: 'Ordinare', f: false }] },
+  const demoAggiornamenti = [{ id: 'u1', compito_id: 't1', testo: 'Chiesto il preventivo a due fornitori', autore: 'Davis', creato_il: new Date(Date.now() - 864e5).toISOString(), mio: true }];
+  const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena', tipo: 'progetto', stato: 'in_corso', importante: true, checklist: [{ t: 'Chiedere il preventivo', f: true }, { t: 'Scegliere il modello', f: false }, { t: 'Ordinare', f: false }] },
     { id: 't2', titolo: 'Locandina torneo di Natale', etichetta: 'Tornei', coinvolti: ['k3'], coinvolti_nomi: ['Lorena Nania'], scade_il: gg(-1), assegnato_a: 'k4', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
     { id: 't3', etichetta: 'Social', titolo: 'Post Instagram risultati Club Series', scade_il: gg(2), assegnato_a: 'k3', ripeti: 'settimanale', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
     { id: 't4', titolo: 'Controllare le presenze della settimana', scade_il: gg(1), assegnato_a: 'k1', ripeti: 'settimanale', privato: false, scritto_da_me: true, fatto_il: null, nota: null },
@@ -466,6 +470,9 @@ function apiDemo() {
     async verificaCodice(_e, token) { if (!/^\d{6}$/.test(token)) throw new Error('Il codice ha 6 cifre'); dentro = true; },
     async entraConPin(_e, pin) { if (!/^\d{6}$/.test(pin)) throw new Error('Il PIN ha 6 cifre'); dentro = true; },
     async impostaPin(pin) { if (!/^\d{6}$/.test(pin)) throw new Error('Il PIN ha 6 cifre'); },
+    async compitoStato(id, stato) { const c = demoCompiti.find((x) => x.id === id); if (c) { c.stato = stato; c.tipo = 'progetto'; c.fatto_il = stato === 'fatto' ? new Date().toISOString() : null; } },
+    async aggiornamenti(id) { return demoAggiornamenti.filter((u) => u.compito_id === id).slice().reverse(); },
+    async aggiungiAggiornamento(id, testo) { if (!testo) throw new Error('Scrivi l\'aggiornamento'); demoAggiornamenti.push({ id: 'u' + Date.now(), compito_id: id, testo, autore: 'Davis', creato_il: new Date().toISOString(), mio: true }); },
     async compitoChecklist(id, voci) { const c = demoCompiti.find((x) => x.id === id); if (c) c.checklist = voci.filter((v) => String(v.t || '').trim()); return c ? c.checklist : []; },
     async creaMiaScheda() { return 'i1'; },
     async esci() { dentro = false; ruolo = 'iscritto'; },
@@ -567,8 +574,8 @@ function apiDemo() {
       in_ritardo: !c.fatto_il && !!c.scade_il && c.scade_il < o })).sort((a, b) => (!!a.fatto_il - !!b.fatto_il) || String(a.scade_il || '9').localeCompare(String(b.scade_il || '9'))); },
     async compitoSalva(d) { if (!d.titolo) throw new Error('Scrivi cosa c\'è da fare'); const c = d.id ? demoCompiti.find((x) => x.id === d.id) : null;
       d.coinvolti_nomi = (d.coinvolti || []).map((k) => (demoSquadra.find((x) => x.id === k) || {}).nome).filter(Boolean);
-      if (c) Object.assign(c, d); else demoCompiti.push({ ...d, id: 't' + Date.now(), scritto_da_me: true, fatto_il: null, automatico: false }); },
-    async compitoFatto(id, fatto) { const c = demoCompiti.find((x) => x.id === id); if (!c) return; c.fatto_il = fatto ? new Date().toISOString() : null;
+      if (c) Object.assign(c, d); else demoCompiti.push({ stato: 'da_fare', ...d, id: 't' + Date.now(), scritto_da_me: true, fatto_il: null, automatico: false, aggiornamenti: 0 }); },
+    async compitoFatto(id, fatto) { const c = demoCompiti.find((x) => x.id === id); if (!c) return; c.fatto_il = fatto ? new Date().toISOString() : null; if (c.tipo === 'progetto') c.stato = fatto ? 'fatto' : (c.stato === 'fatto' ? 'da_fare' : c.stato);
       if (fatto && c.ripeti !== 'no' && c.scade_il) { const d = new Date(c.scade_il + 'T12:00:00'); d.setDate(d.getDate() + (c.ripeti === 'giornaliero' ? 1 : c.ripeti === 'settimanale' ? 7 : 30)); demoCompiti.push({ ...c, id: 't' + Date.now(), fatto_il: null, scade_il: d.toISOString().slice(0, 10) }); } },
     async compitoElimina(id) { const k = demoCompiti.findIndex((x) => x.id === id); if (k >= 0) demoCompiti.splice(k, 1); },
     async oggi() { const aperti = demoCompiti.filter((c) => !c.fatto_il && c.assegnato_a === 'k1' && c.scade_il <= oggiIso());
@@ -1060,7 +1067,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '68 dell\'11 dicembre';
+const VERSIONE = '69 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
@@ -4487,13 +4494,16 @@ function schedaCertificato(c, ricarica) {
 const linkFaq = () => h('section', { class: 'card' }, h('p', { class: 'hand' }, 'DOMANDE FREQUENTI'), h('p', { class: 'muted' }, 'Orari, recuperi, prove, pagamenti, certificato: le risposte veloci.'), h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: () => { history.replaceState(null, '', '#faq'); vistaFaq(); } }, 'Leggi le risposte'));
 /* ---------------- aiuto a Davis: Oggi, Cose da fare, Sarò assente, Squadra, Domande frequenti ---------------- */
 const ETICHETTE = ['Tornei', 'Club Series', 'Social', 'Eventi e camp', 'Amministrazione', 'Segreteria', 'Marketing', 'Altro'];
+const STATI_PROGETTO = { idee: 'Idee', da_fare: 'Da fare', in_corso: 'In corso', fatto: 'Fatto' };
+let compitiVista = (() => { try { return localStorage.getItem('mba-vista-compiti') || 'giorno'; } catch { return 'giorno'; } })();
 const RIPETI = { no: 'Una volta', giornaliero: 'Ogni giorno', settimanale: 'Ogni settimana', mensile: 'Ogni mese' };
 const giornoScadenza = (iso) => { const o = oggiIso(); if (!iso) return 'Senza scadenza'; if (iso === o) return 'Oggi';
   const dom = new Date(Date.now() + 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }); if (iso === dom) return 'Domani';
   return iso < o ? `In ritardo · era per ${giornoBreve(iso)}` : giornoLungo(iso); };
 
 async function schedaCompiti(zona, { responsabile: capo = false, inCima = false } = {}) {
-  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo, giorno = oggiIso(), daTogliere = null, tutteVisibili = false;
+  let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo, giorno = oggiIso(), daTogliere = null, tutteVisibili = false,
+    vista = compitiVista, soloImportanti = false, aggiornamentiAperti = new Set();
   const spostaG = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
   const giornoDi = (ts) => ts ? new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : null;
   const carica = async () => {
@@ -4504,10 +4514,10 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
   };
   const fai = (b, azione, messaggio) => async () => { b.disabled = true; try { await azione(); if (messaggio) toast(messaggio); await carica(); } catch (e) { errore(e); b.disabled = false; } };
   const io = () => squadra.find((s) => s.io);
-  const datiDi = (c) => ({ id: c.id, titolo: c.titolo, scade_il: c.scade_il, nota: c.nota || '', ripeti: c.ripeti, privato: !!c.privato, assegnato_a: c.assegnato_a, coinvolti: c.coinvolti || [], etichetta: c.etichetta || null });
+  const datiDi = (c) => ({ id: c.id, titolo: c.titolo, scade_il: c.scade_il, nota: c.nota || '', ripeti: c.ripeti, privato: !!c.privato, assegnato_a: c.assegnato_a, coinvolti: c.coinvolti || [], etichetta: c.etichetta || null, tipo: c.tipo || 'promemoria', importante: !!c.importante });
   const modulo = (c) => {
     const tit = h('input', { type: 'text', value: c ? c.titolo : '', placeholder: 'Es. ordinare i palloni nuovi', maxlength: '200' });
-    const scad = h('input', { type: 'date', value: c ? (c.scade_il || '') : giorno });
+    const scad = h('input', { type: 'date', value: c ? (c.scade_il || '') : (vista === 'progetti' ? '' : giorno) });
     const nota = h('textarea', { rows: '3', placeholder: 'Istruzioni, link, testo del messaggio… (facoltativo)' }, c && c.nota ? c.nota : '');
     const scelti = c ? [c.assegnato_a, ...(c.coinvolti || [])].filter(Boolean) : (filtro === 'mie' && io() ? [io().id] : []);
     const chi = h('div', { class: 'gettoni', role: 'group', 'aria-label': 'Chi lo fa' }, ...squadra.filter((s) => s.attivo).map((s) => {
@@ -4517,16 +4527,21 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     const tag = h('select', {}, h('option', { value: '' }, 'Nessuno'), ...ETICHETTE.map((t) => h('option', { value: t, selected: c && c.etichetta === t }, t)));
     const rip = h('select', {}, ...Object.entries(RIPETI).map(([k, l]) => h('option', { value: k, selected: (c ? c.ripeti : 'no') === k }, l)));
     const priv = h('input', { type: 'checkbox', checked: !!(c && c.privato) });
+    const prog = h('input', { type: 'checkbox', checked: c ? c.tipo === 'progetto' : vista === 'progetti' });
+    const imp = h('input', { type: 'checkbox', checked: !!(c && c.importante) });
     const salva = h('button', { class: 'btn', type: 'button' }, 'Salva');
     salva.addEventListener('click', fai(salva, async () => {
       if (!tit.value.trim()) throw new Error('Scrivi cosa c\'è da fare');
       await api.compitoSalva({ id: c ? c.id : null, titolo: tit.value.trim(), scade_il: scad.value || null, nota: nota.value.trim(), ripeti: rip.value, privato: priv.checked,
-        assegnato_a: priv.checked || !responsabile ? (io() ? io().id : null) : (scelti[0] || null), coinvolti: priv.checked || !responsabile ? [] : scelti.slice(1), etichetta: tag.value || null });
+        assegnato_a: priv.checked || !responsabile ? (io() ? io().id : null) : (scelti[0] || null), coinvolti: priv.checked || !responsabile ? [] : scelti.slice(1), etichetta: tag.value || null,
+        tipo: prog.checked ? 'progetto' : 'promemoria', importante: imp.checked });
       aperto = null;
     }, c ? 'Salvata.' : 'Aggiunta.'));
     return h('section', { class: 'card mz-modulo' }, h('h2', {}, c ? 'Modifica' : 'Nuova cosa da fare'), campo('Cosa c\'è da fare', tit), campo('Dettagli', nota),
       responsabile ? h('div', {}, h('p', { class: 'etichetta-campo' }, 'Per chi (tocca una o più persone; nessuna = tutta la squadra)'), chi) : null,
-      campo('Giorno (vuoto = quando puoi)', scad), campo('Si ripete', rip), campo('Argomento', tag),
+      h('label', { class: 'spunta-riga' }, prog, h('span', { class: 'mz-spunta-testo' }, 'È un progetto: sta nella bacheca, con stato, checklist e aggiornamenti')),
+      h('label', { class: 'spunta-riga' }, imp, h('span', { class: 'mz-spunta-testo' }, '⭐ Importante')),
+      campo(prog.checked ? 'Scadenza (facoltativa)' : 'Giorno (vuoto = quando puoi)', scad), campo('Si ripete', rip), campo('Argomento', tag),
       h('label', { class: 'spunta-riga' }, priv, h('span', { class: 'mz-spunta-testo' }, 'Solo per me: non lo vede nessun altro (es. impegni della Serie A)')),
       h('div', { class: 'mz-azioni' }, salva, h('button', { class: 'btn vuoto', type: 'button', onclick: () => { aperto = null; dipingi(); } }, 'Annulla')));
   };
@@ -4536,6 +4551,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     for (const c of lista) {
       const chiOk = filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio;
       if (!chiOk || (tema && c.etichetta !== tema)) continue;
+      if (c.tipo === 'progetto' && !c.scade_il) continue;   // i progetti senza data stanno nella bacheca
       const fattoG = giornoDi(c.fatto_il);
       if (c.scade_il === giorno) out.push({ c, fatto: !!c.fatto_il });
       else if (giorno === o && !c.fatto_il && c.scade_il && c.scade_il < o) out.push({ c, ritardo: true });
@@ -4545,13 +4561,16 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     const ord = (x) => x.ritardo ? 0 : x.senzaData ? 2 : 1;
     return out.sort((a, b) => (!!a.fatto - !!b.fatto) || ord(a) - ord(b) || a.c.titolo.localeCompare(b.c.titolo, 'it'));
   };
-  const voce = (x) => {
+  const voce = (x, inBacheca = false) => {
     const c = x.c, fatto = !!x.fatto;
     if (aperto === c.id) return modulo(c);
     const spunta = h('button', { class: fatto ? 'spunta-tonda fatta' : 'spunta-tonda', type: 'button', 'aria-label': fatto ? 'Segna da fare' : 'Segna fatta' }, fatto ? '✓' : '');
     spunta.addEventListener('click', fai(spunta, () => api.compitoFatto(c.id, !fatto), fatto ? 'Rimessa tra le cose da fare.' : c.ripeti !== 'no' ? 'Fatta. La prossima è già in lista.' : 'Fatta!'));
     const persone = [c.assegnato_nome, ...(c.coinvolti_nomi || [])].filter(Boolean).map((n) => n.split(' ')[0]);
     const targhe = [
+      c.importante ? h('span', { class: 'targa mini stella' }, '⭐ importante') : null,
+      c.tipo === 'progetto' && !inBacheca ? h('span', { class: 'targa mini vuota' }, `progetto · ${STATI_PROGETTO[c.stato] || ''}`) : null,
+      inBacheca && c.scade_il ? h('span', { class: c.scade_il < oggiIso() && !fatto ? 'targa mini ritardo' : 'mz-meta' }, `entro ${giornoBreve(c.scade_il)}`) : null,
       x.ritardo ? h('span', { class: 'targa mini ritardo' }, `dal ${giornoBreve(c.scade_il)}`) : null,
       c.etichetta ? h('span', { class: 'targa mini' }, c.etichetta) : null,
       c.automatico ? h('span', { class: 'targa mini vuota' }, 'dall\'app') : null,
@@ -4589,10 +4608,44 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
         if (x) x.addEventListener('click', () => salvaVoci(voci.filter((_, j) => j !== i), x));
         return h('div', { class: v.f ? 'checklist-voce fatta' : 'checklist-voce' }, h('label', {}, cb, h('span', {}, v.t)), x); })) : null;
     if (!fatto) azioni.unshift(aggiungiV);
+    let extraProgetto = null;
+    if (c.tipo === 'progetto') {
+      const ordine = Object.keys(STATI_PROGETTO), k = ordine.indexOf(c.stato);
+      const sposta = (n) => { const b = h('button', { class: 'btn vuoto piccolo', type: 'button' }, n < 0 ? `◀ ${STATI_PROGETTO[ordine[k - 1]]}` : `${STATI_PROGETTO[ordine[k + 1]]} ▶`);
+        b.addEventListener('click', fai(b, () => api.compitoStato(c.id, ordine[k + n]), `Spostato in "${STATI_PROGETTO[ordine[k + n]]}".`)); return b; };
+      const agg = h('div', {});
+      const apriAgg = async () => {
+        let elenco = []; try { elenco = await api.aggiornamenti(c.id); } catch (e) { errore(e); }
+        const t = h('input', { type: 'text', maxlength: 1000, placeholder: 'Es. ho chiamato lo sponsor' });
+        const ok = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Aggiungi');
+        const via = async () => { if (!t.value.trim()) return; ok.disabled = true; try { await api.aggiungiAggiornamento(c.id, t.value.trim()); c.aggiornamenti = Number(c.aggiornamenti || 0) + 1; await apriAgg(); } catch (e) { errore(e); ok.disabled = false; } };
+        ok.addEventListener('click', via); t.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); via(); } });
+        agg.replaceChildren(h('div', { class: 'row' }, t, ok), ...elenco.map((u) => h('div', { class: 'aggiornamento' }, h('span', { class: 'mz-meta' }, `${u.autore || ''} · ${dataOra(u.creato_il)}`), h('p', {}, u.testo))));
+      };
+      const vedi = h('button', { class: 'link', type: 'button' }, `Aggiornamenti${Number(c.aggiornamenti) ? ` (${c.aggiornamenti})` : ''}`);
+      vedi.addEventListener('click', () => { if (aggiornamentiAperti.has(c.id)) { aggiornamentiAperti.delete(c.id); agg.replaceChildren(); } else { aggiornamentiAperti.add(c.id); apriAgg(); } });
+      if (aggiornamentiAperti.has(c.id)) apriAgg();
+      const stella = h('button', { class: 'link', type: 'button' }, c.importante ? 'Togli ⭐' : '⭐ Importante');
+      stella.addEventListener('click', fai(stella, () => api.compitoSalva({ ...datiDi(c), importante: !c.importante }), null));
+      extraProgetto = h('div', { class: 'progetto-extra' },
+        inBacheca ? h('div', { class: 'row sposta-stato' }, k > 0 ? sposta(-1) : null, k < ordine.length - 1 ? sposta(1) : null) : null,
+        h('div', { class: 'mz-azioni link-riga' }, vedi, puoi ? stella : null), agg);
+    }
     return h('div', { class: fatto ? 'card mz fatto' : 'card mz' }, h('div', { class: 'compito-testa' }, spunta,
       h('div', {}, h('div', { class: 'mz-titolo' }, c.titolo), targhe.length ? h('div', { class: 'mz-targhe' }, ...targhe) : null, listaV,
         c.nota ? h('details', { open: String(c.nota).length < 160 }, h('summary', { class: 'mz-meta' }, 'Dettagli'), h('p', { class: 'mz-nota' }, c.nota)) : null,
-        azioni.length ? h('div', { class: 'mz-azioni link-riga' }, ...azioni) : null)));
+        azioni.length ? h('div', { class: 'mz-azioni link-riga' }, ...azioni) : null, extraProgetto)));
+  };
+  // Bacheca dei progetti (al posto di Trello): colonne Idee, Da fare, In corso, Fatto
+  const bacheca = () => {
+    const passa = (c) => c.tipo === 'progetto' && (filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio) && (!tema || c.etichetta === tema) && (!soloImportanti || c.importante);
+    const progetti = lista.filter(passa);
+    const ord = (a, b) => (!!b.importante - !!a.importante) || String(a.scade_il || '9999').localeCompare(String(b.scade_il || '9999')) || a.titolo.localeCompare(b.titolo, 'it');
+    return Object.entries(STATI_PROGETTO).map(([k, nome]) => {
+      const dentro = progetti.filter((c) => (c.stato || 'da_fare') === k).sort(ord);
+      return piega({ titolo: `${nome.toUpperCase()} (${dentro.length})`, chiave: 'bacheca-' + k, aperta: k !== 'fatto' && k !== 'idee', classe: 'card colonna-progetti' },
+        ...(dentro.length ? dentro.map((c) => voce({ c, fatto: !!c.fatto_il }, true)) : [h('p', { class: 'muted' }, k === 'fatto' ? 'Niente di fatto negli ultimi 30 giorni.' : 'Vuota.')]));
+    });
   };
   const dipingi = () => {
     const o = oggiIso(), L = delGiorno(), aperte = L.filter((x) => !x.fatto).length, fatte = L.length - aperte;
@@ -4600,8 +4653,23 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     const voci = responsabile ? { mie: 'Io', squadra: 'Gli altri', tutte: 'Tutti' } : null;
     const nomeG = giorno === o ? 'Oggi' : giorno === spostaG(o, 1) ? 'Domani' : giorno === spostaG(o, -1) ? 'Ieri' : giornoLungo(giorno).split(' ')[0];
     const vai = (n) => () => { giorno = n === 0 ? o : spostaG(giorno, n); aperto = null; daTogliere = null; tutteVisibili = false; dipingi(); };
+    const nProg = lista.filter((c) => c.tipo === 'progetto' && !c.fatto_il).length;
+    const cambiaVista = scelta({ giorno: 'Giorno per giorno', progetti: `Progetti${nProg ? ` (${nProg})` : ''}` }, vista, (k) => {
+      vista = k; compitiVista = k; try { localStorage.setItem('mba-vista-compiti', k); } catch { /* niente */ } aperto = null; dipingi(); }, 'Come vederle');
+    if (vista === 'progetti') {
+      zona.replaceChildren(h('div', { class: 'mansioni' },
+        h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'), cambiaVista,
+          voci ? scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Di chi') : null,
+          temi.length > 1 ? h('select', { 'aria-label': 'Argomento', onchange: (e) => { tema = e.target.value; dipingi(); } }, h('option', { value: '' }, 'Tutti gli argomenti'), ...temi.map((t) => h('option', { value: t, selected: t === tema }, t))) : null,
+          h('label', { class: 'spunta-riga' }, h('input', { type: 'checkbox', checked: soloImportanti, onchange: (e) => { soloImportanti = e.target.checked; dipingi(); } }), h('span', { class: 'mz-spunta-testo' }, 'Solo quelli ⭐ importanti')),
+          h('p', { class: 'muted' }, 'I progetti grandi (come su Trello): li sposti da una colonna all\'altra, spunti la checklist e scrivi gli aggiornamenti. Le cose veloci restano in "Giorno per giorno".'),
+          aperto === 'nuovo' ? null : h('button', { class: 'btn', type: 'button', onclick: () => { aperto = 'nuovo'; daTogliere = null; dipingi(); } }, '+ Nuovo progetto')),
+        aperto === 'nuovo' ? modulo(null) : null,
+        ...bacheca()));
+      return;
+    }
     zona.replaceChildren(h('div', { class: 'mansioni' },
-      h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'),
+      h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'), cambiaVista,
         voci ? scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Di chi') : null,
         temi.length > 1 ? h('select', { 'aria-label': 'Argomento', onchange: (e) => { tema = e.target.value; dipingi(); } }, h('option', { value: '' }, 'Tutti gli argomenti'), ...temi.map((t) => h('option', { value: t, selected: t === tema }, t))) : null,
         h('div', { class: 'giorni mz-giorno' }, h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Giorno prima', onclick: vai(-1) }, '‹'),
@@ -4611,7 +4679,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
         h('p', { class: aperte ? 'muted' : 'ok' }, aperte ? h('span', {}, h('b', {}, String(aperte)), ' da fare', fatte ? ` · ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : '') : (L.length ? `Tutto fatto ✓ · ${fatte} ${fatte === 1 ? 'fatta' : 'fatte'}` : 'Tutto fatto ✓')),
         aperto === 'nuovo' ? null : h('button', { class: 'btn', type: 'button', onclick: () => { aperto = 'nuovo'; daTogliere = null; dipingi(); } }, '+ Nuova cosa da fare')),
       aperto === 'nuovo' ? modulo(null) : null,
-      ...(L.length ? (tutteVisibili || L.length <= 7 ? L : L.slice(0, 6)).map(voce) : [h('section', { class: 'card mz vuota' }, h('p', { class: 'muted' }, 'Niente da fare in questo giorno. 🏐'))]),
+      ...(L.length ? (tutteVisibili || L.length <= 7 ? L : L.slice(0, 6)).map((x) => voce(x)) : [h('section', { class: 'card mz vuota' }, h('p', { class: 'muted' }, 'Niente da fare in questo giorno. 🏐'))]),
       !tutteVisibili && L.length > 7 ? h('button', { class: 'btn vuoto', type: 'button', onclick: () => { tutteVisibili = true; dipingi(); } }, `Mostra le altre ${L.length - 6}`) : null,
       h('p', { class: 'muted mz-nota-fondo' }, 'Quelle con un giorno, se restano da fare, compaiono anche nei giorni dopo come "in ritardo". Quelle che si ripetono tornano da sole. ' +
         (responsabile ? 'Ognuno riceve ogni mattina un\'email con le sue cose di oggi e di domani, e una subito quando gli affidi qualcosa.' : 'Ogni mattina ti arriva un\'email con le cose di oggi e di domani.'))));
