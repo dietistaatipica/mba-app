@@ -2474,11 +2474,14 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     const nome = h('span', { class: 'chi chi-foto' }, av, h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a))));
     const sotto = linkScheda || tel ? h('div', { class: 'link-riga mini-link' }, linkScheda, tel) : null;
     if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null), sotto, togliExtra(p));
-    const b = h('button', { class: 'presenza', type: 'button' });
-    const dip = () => { const c = stato.get(p.id) === 'presente'; b.textContent = c ? 'Presente' : 'Assente'; b.setAttribute('aria-pressed', String(c)); b.setAttribute('aria-label', `${p.nome} ${p.cognome}: ${c ? 'presente' : 'assente'}. Tocca per cambiare`); };
+    // Tutta la riga si tocca: il pallino diventa verde con ✓ quando la persona c'è.
+    const cerchio = h('span', { class: 'pallino', 'aria-hidden': 'true' }), stato_t = h('span', { class: 'stato-presenza' });
+    const b = h('button', { class: 'tocco', type: 'button' }, cerchio, nome, stato_t);
+    const dip = () => { const c = stato.get(p.id) === 'presente'; b.classList.toggle('presente', c); cerchio.textContent = c ? '✓' : ''; stato_t.textContent = c ? 'C\'è' : 'Assente';
+      b.setAttribute('aria-pressed', String(c)); b.setAttribute('aria-label', `${p.nome} ${p.cognome}: ${c ? 'presente' : 'assente'}. Tocca per cambiare`); };
     b.addEventListener('click', () => { stato.set(p.id, stato.get(p.id) === 'presente' ? 'assente' : 'presente'); dip(); aggiorna(); });
     dip();
-    return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, b), sotto, p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
+    return h('div', { class: 'riga riga-presenza' }, b, sotto, p.prova && p.esperienza ? h('p', { class: 'muted' }, `Prima volta con noi · ${p.esperienza}`) : null,
       p.prova ? feedbackProva(p) : null, togliExtra(p));
   });
   riempiAvatarIscritti(avatari);

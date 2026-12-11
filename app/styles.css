@@ -443,3 +443,15 @@ body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(1
 .chi-foto>.chi{flex:1;min-width:0}
 .riga .row:has(.chi-foto){align-items:center}
 .chi-foto .targa.mini{white-space:normal}
+/* Presenze: si tocca tutta la riga, il pallino diventa verde con ✓ */
+.riga.riga-presenza{gap:2px;padding:6px 0}
+.tocco{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 12px;border-radius:16px;background:#ECEEF5;border:2px solid transparent;transition:background-color .15s,border-color .15s}
+.tocco.presente{background:#fff;border-color:#5BB98C}
+.tocco:focus-visible{outline:3px solid var(--azzurro);outline-offset:2px}
+.tocco .pallino{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid #B9BCD6;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;color:#0E2A1C}
+.tocco.presente .pallino{background:#5BB98C;border-color:#5BB98C}
+.tocco .chi-foto{flex:1;min-width:0}
+.tocco .stato-presenza{font-size:13px;font-weight:700;color:var(--tenue);white-space:nowrap}
+.tocco.presente .stato-presenza{color:#1D6B45}
+.riga-presenza .mini-link{padding-left:58px}
+.riga-presenza+.riga-presenza{border-top:0}
