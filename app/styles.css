@@ -507,3 +507,20 @@ body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(1
   .bacheca-colonne .card.mz{box-shadow:0 1px 3px rgba(52,55,85,.08)}
 }
 @media (max-width:1099px){.bacheca-colonne{display:flex;flex-direction:column;gap:10px}}
+
+/* ===================== COMPUTER: allenatori e collaboratori ===================== */
+.colonne-pc,.col-princ,.col-lato{display:flex;flex-direction:column;gap:16px}
+@media (min-width:1000px){
+  body.area-largo .wrap{max-width:1240px;padding:0 36px 40px}
+  body.area-largo .hero{border-radius:0 0 24px 24px;padding-top:24px;padding-bottom:30px}
+  body.area-largo .hero h1{font-size:34px}
+  body.area-largo .colonne-pc{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+  body.area-largo .col-princ>:empty,body.area-largo .col-lato>:empty{display:none}
+  body.area-largo .seg{display:flex;flex-wrap:wrap;gap:8px}
+  body.area-largo .seg button{flex:0 0 auto;padding:0 18px;min-height:40px}
+  body.area-largo .card select{max-width:360px}
+  body.area-largo .barra-alto{right:48px;top:14px}
+  /* presenze: due persone per riga quando c'è spazio */
+  body.area-largo .lista:has(>.riga-presenza){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+  body.area-largo .lista:has(>.riga-presenza)>:not(.riga-presenza){grid-column:1 / -1}
+}
