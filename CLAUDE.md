@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 79). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 81). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -75,3 +75,7 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - Controlla la sintassi: `node --check app/app.js`.
 - Prova la modifica in modalità demo (config vuoto) e su un telefono stretto (390 px).
 - Scrivi a Davis in 3-5 righe: cosa cambia, se c'è un SQL da incollare, il link dell'anteprima.
+- Extra e contatori (SQL 79): gli allenatori segnano un extra (`segna_extra`: delegato FIPAV, evento, lezione extra, altro) in "I miei compensi"; il responsabile lo approva con l'importo in "Compensi" (`decidi_extra` crea la voce in `voci_compenso`) o lo segna non pagato. `contatori_allenatori(mese)`: lezioni, sostituzioni, deleghe, eventi, extra del mese e della stagione.
+- Checklist (SQL 80): `compiti.checklist` (voci `{t, f}`), si spunta con `compito_checklist`; le note ☐/✓/"- " importate sono diventate voci e le righe di Trello sono state tolte. `crea_mia_scheda()`: il responsabile senza scheda iscritto la collega (stessa email) o la crea, per vedere l'area iscritto.
+- Accesso con PIN (v66): oltre al codice via email, si entra con email + PIN di 6 cifre (password di Supabase Auth, `signInWithPassword`); il PIN si sceglie dal pulsante "PIN" in alto. "Esci" è in alto su ogni pagina (`loggato`, `esciInAlto`).
+- Meno scorrimento (v66): riquadri apribili `piega()` (ricordano se aperti), gruppi del responsabile con filtri e righe corte, lezioni del giorno chiuse (si apre solo quella da segnare), cose da fare: le prime 6 poi "Mostra le altre".
