@@ -1086,12 +1086,12 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '72 dell\'11 dicembre';
+const VERSIONE = '73 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
   h('button', { class: 'esci-alto', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
-const mostra = (...nodi) => { document.body.classList.remove('con-menu-basso', 'area-admin'); app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
+const mostra = (...nodi) => { document.body.classList.remove('con-menu-basso', 'area-admin', 'area-largo'); app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 // Scegli il PIN: la prossima volta si entra con email + PIN, senza aspettare il codice
 function vistaPin() {
   const uno = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, placeholder: '••••••' });
@@ -2679,8 +2679,11 @@ async function vistaCoach(nome, haScheda, daResponsabile = false) {
   const box = h('div', { class: 'pagina' }), sost = h('div', { class: 'pagina' }), comp = h('div', { class: 'pagina' }), manca = h('div', { class: 'pagina' });
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, nome ? `Ciao ${nome}` : 'Area allenatori'), h('p', { class: 'sub' }, 'Le tue lezioni e le presenze')),
     avviso(), daResponsabile ? h('button', { class: 'link indietro', type: 'button', onclick: () => vistaAdmin('oggi', haScheda).catch(errore) }, '‹ Torna all’area responsabile') : null,
-    daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, manca, schedaChiusure(), sost, box, comp, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche(),
+    daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, h('div', { class: 'colonne-pc' },
+      h('div', { class: 'col-princ' }, manca, schedaChiusure(), sost, box, comp),
+      h('div', { class: 'col-lato' }, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche())),
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null);
+  document.body.classList.add('area-largo');
   const mio = !daResponsabile || nome;
   const dopoLezione = async () => { await schedaSostituzioni(sost); if (mio) await schedaPresenzeMancanti(manca, apri); };
   const apri = (giorno) => { lezioniGiornoDaAprire = giorno; vistaLezioni(box, { dopoAzione: dopoLezione }).then(() => box.scrollIntoView({ behavior: 'smooth', block: 'start' })).catch(errore); };
@@ -4910,6 +4913,7 @@ async function vistaCollaboratore(haScheda) {
   const zona = h('div', {});
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Le tue cose da fare'), h('p', { class: 'sub' }, 'Mutina Beach Academy')), avviso(), zona,
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null);
+  document.body.classList.add('area-largo');
   await schedaCompiti(zona, { inCima: true });
 }
 
