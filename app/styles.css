@@ -534,3 +534,7 @@ body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(1
 .barra-alto .indietro-alto{position:fixed;left:12px;top:12px}
 @media (min-width:1000px){body.area-admin .barra-alto .indietro-alto{left:282px}body.area-largo .barra-alto .indietro-alto{position:static;margin-right:auto}}
 .lista .row>.chi:has(>.pallino-rosso){display:flex;align-items:center;flex-wrap:nowrap}
+/* I tuoi dati */
+.dati-da-completare{border:2px solid #F2B84B!important}
+.via-civico{display:grid;grid-template-columns:1fr 90px;gap:10px}
+.cap-comune{display:grid;grid-template-columns:96px 1fr 70px;gap:10px}

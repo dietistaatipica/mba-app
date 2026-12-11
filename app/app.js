@@ -196,6 +196,10 @@ function apiVera() {
       if (su.error) { console.error(su.error); throw new Error(/size|large|exceed/i.test(su.error.message) ? 'La foto è troppo grande.' : /mime|type/i.test(su.error.message) ? 'Usa una foto (JPG, PNG o WEBP).' : 'La foto non si è caricata: riprova.'); }
       return percorso; },
     async miaFoto() { return ok(await sb.rpc('mia_foto')); },
+    async mieiDati() { return ok(await sb.rpc('miei_dati')); },
+    async salvaMieiDati(d) { return ok(await sb.rpc('salva_miei_dati', { dati: d })); },
+    async senzaLivello() { return ok(await sb.rpc('senza_livello')) || []; },
+    async assegnaLivello(id, livello) { ok(await sb.rpc('assegna_livello', { iscritto: id, livello_dato: livello })); },
     async impostaMiaFoto(percorso, genitoreOk) { ok(await sb.rpc('imposta_mia_foto', { percorso: percorso || '', genitore_ok: !!genitoreOk })); },
     async caricaFotoProfilo(file) {
       const { data: { user } } = await sb.auth.getUser(); if (!user) throw new Error('Accesso scaduto: entra di nuovo.');
@@ -375,6 +379,8 @@ function apiVera() {
       async promemoriaStato() { return ok(await sb.rpc('promemoria_stato')); },
       async promemoriaAdesso() { return ok(await sb.rpc('promemoria_adesso')); },
       async asiStato() { return ok(await sb.rpc('asi_stato')); },
+      async asiPersona(id) { return ok(await sb.rpc('asi_persona', { iscritto: id })); },
+      async asiPersonaImposta(id, cf, qualifica) { ok(await sb.rpc('asi_persona_imposta', { iscritto: id, cf: cf || null, qualifica })); },
       async asiImposta(x) { ok(await sb.rpc('asi_imposta', { attivo: x.attivo, codice: x.codice_affiliazione, disciplina: x.disciplina_id, tipo: x.tipo_tessera, qualifica: x.qualifica, stagione: x.stagione })); },
       async asi(azione, iscritto) {
         const { data, error } = await sb.functions.invoke('tessera-asi', { body: { azione, iscritto: iscritto || null } });
@@ -469,6 +475,7 @@ function apiDemo() {
     { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false },
     { id: 'k5', nome: 'Max', email: 'max@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false, permessi: [] }];
   const gg = (n) => dataISO(new Date(Date.now() + n * 864e5));
+  const demoDati = { codice_fiscale: '', sesso: null, nato_il: '1995-01-01', luogo_nascita: '', via: '', civico: '', cap: '', comune: '', provincia: '', minorenne: false };
   const demoMiaFoto = { percorso: null, iscritto: true, squadra: false, minorenne: false, genitore_ok: false, nome: 'Giulia', cognome: 'Bertolani' };
   const demoAggiornamenti = [{ id: 'u1', compito_id: 't1', testo: 'Chiesto il preventivo a due fornitori', autore: 'Davis', creato_il: new Date(Date.now() - 864e5).toISOString(), mio: true }];
   const demoCompiti = [{ id: 't1', titolo: 'Ordinare i palloni nuovi', scade_il: gg(0), assegnato_a: 'k1', ripeti: 'no', privato: false, scritto_da_me: true, fatto_il: null, nota: '20 Mikasa per Modena', tipo: 'progetto', stato: 'in_corso', importante: true, checklist: [{ t: 'Chiedere il preventivo', f: true }, { t: 'Scegliere il modello', f: false }, { t: 'Ordinare', f: false }] },
@@ -771,6 +778,10 @@ function apiDemo() {
       return d.genere === 'F' && d.livello === 'podi_l1' ? 1 : 0; },
     async fotoSocio(file) { const u = URL.createObjectURL(file); demoFotoSoci[u] = u; return u; },
     async miaFoto() { return { ...demoMiaFoto }; },
+    async mieiDati() { const d = demoDati; const m = []; if (!/^[A-Z0-9]{16}$/.test(d.codice_fiscale || '')) m.push('codice fiscale'); if (!d.via) m.push('via'); if (!/^[0-9]{5}$/.test(d.cap || '')) m.push('CAP'); if (!d.comune) m.push('comune'); if (!d.luogo_nascita) m.push('luogo di nascita'); if (!d.sesso) m.push('sesso'); return { ...d, mancano: m }; },
+    async salvaMieiDati(x) { if (x.codice_fiscale && !/^[A-Z0-9]{16}$/i.test(x.codice_fiscale.replace(/\s/g, ''))) throw new Error('Il codice fiscale ha 16 caratteri tra lettere e numeri'); Object.entries(x).forEach(([k, v]) => { if (v) demoDati[k] = k === 'codice_fiscale' ? v.toUpperCase() : v; }); return api.mieiDati(); },
+    async senzaLivello() { return [{ id: 'i4', nome: 'Anna', cognome: 'Neri', sede_id: 'modena', gruppi: 'mar 19:00 Skill', mio: true }, { id: 'i7', nome: 'Pietro', cognome: 'Galli', sede_id: 'mantova', gruppi: null, mio: false }]; },
+    async assegnaLivello() {},
     async impostaMiaFoto(percorso, genitoreOk) { if (percorso && demoMiaFoto.minorenne && !genitoreOk) throw new Error('Hai meno di 18 anni: serve la spunta "il genitore è d\'accordo"'); demoMiaFoto.percorso = percorso || null; demoMiaFoto.genitore_ok = !!genitoreOk; },
     async caricaFotoProfilo(file) { return URL.createObjectURL(file); },
     async fotoIscritti(ids) { const m = {}; ids.forEach((id, k) => { if (k % 3 === 0) m[id] = demoFoto(['#fef18c', '#bfe3f4', '#f7c9a9'][k % 3], ''); }); return m; },
@@ -982,6 +993,8 @@ function apiDemo() {
         async promemoriaStato() { return { programmato: true, ultimi_7_giorni: 9, per_tipo: { rata: 3, certificato: 4, pak_pochi: 2 } }; },
         async promemoriaAdesso() { return 2; },
         async asiStato() { return JSON.parse(JSON.stringify(demoAsi)); },
+        async asiPersona() { return { codice_fiscale: null, qualifica: 'A' }; },
+        async asiPersonaImposta() {},
         async asiImposta(x) { demoAsi.attivo = x.attivo; demoAsi.impostazioni = { codice_affiliazione: x.codice_affiliazione, disciplina_id: x.disciplina_id, tipo_tessera: x.tipo_tessera, qualifica: x.qualifica, stagione: x.stagione }; },
         async asi(azione, iscritto) { const q = demoAsi.da_fare.find((x) => x.iscritto_id === iscritto);
           if (azione === 'prova') return { ok: true, discipline: [{ id: 77, disciplina: 'BEACH VOLLEY' }] };
@@ -1095,7 +1108,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '74 dell\'11 dicembre';
+const VERSIONE = '75 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1519,13 +1532,13 @@ async function vistaCasa(daIscritto = false) {
           h('p', { class: 'muted' }, pak && pak.attivo ? 'Hai il Pak 11: i tuoi ingressi li trovi qui sopra.' : 'Se hai lo stagionale o il Pak 11, il tuo abbonamento copre già il secondo quadrimestre.'))];
     const ricarica = () => vistaCasa(daIscritto);
     const parti = {
-      corsi: [...allenamenti, schedaPak(pak, ricarica, offerta), schede, schedaRate(rate, ricarica), schedaCertificato(cert, ricarica), schedaTesseraAsi(tesseraAsi)],
+      corsi: [...allenamenti, avvisoDatiMancanti(), schedaPak(pak, ricarica, offerta), schede, schedaRate(rate, ricarica), schedaCertificato(cert, ricarica), schedaTesseraAsi(tesseraAsi)],
       tornei: [schedaDiretta(), ...schedeEventi(eventi, io, ricarica),
         evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
           h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
         schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
       community: [schedaBacheca(false), schedaSocial(), schedaPremi(premi, ricarica), schedaPortaAmico(amicoK)],
-      profilo: [schedaMiaFoto(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
+      profilo: [schedaMieiDati(), schedaMiaFoto(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Nome'), h('b', {}, `${io.nome} ${io.cognome}`)),
         SEDI[io.sede_id] ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Sede'), h('b', {}, SEDI[io.sede_id])) : null,
         io.livello ? h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Livello'), h('b', {}, LIVELLI[io.livello] || io.livello)) : null, ...campiProfilo(io)),
@@ -1698,7 +1711,15 @@ async function vistaNuovo(io, prop, daIscritto) {
   else if (stato === 'in_valutazione') scheda = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'DOPO LA PROVA'), h('h2', {}, 'Stiamo scegliendo il corso giusto per te'),
     h('p', { class: 'muted' }, 'Il responsabile tecnico decide livello e gruppo. La proposta compare qui: da quel momento puoi iscriverti.'),
     h('p', { class: 'muted' }, 'Intanto puoi caricare il certificato medico qui sotto.'));
-  else scheda = prop.proposta ? schedaProposta(io, prop, ricarica) : h('section', { class: 'card' }, h('p', { class: 'muted' }, 'La proposta è in preparazione.'));
+  else if (prop.proposta) {
+    // prima di pagare servono i dati per la tessera
+    const dove = h('div', { class: 'pagina' }, h('p', { class: 'muted' }, 'Carico…'));
+    const mostraProposta = () => dove.replaceChildren(schedaProposta(io, prop, ricarica));
+    api.mieiDati().then((d) => { if (d && d.mancano && d.mancano.length) dove.replaceChildren(schedaMieiDati({ titolo: 'PRIMA DI ISCRIVERTI: I TUOI DATI', completati: mostraProposta }),
+        h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Compila i tuoi dati qui sopra: servono per la tessera assicurativa. Poi qui compare la proposta con il pagamento.'))); else mostraProposta(); })
+      .catch((e) => { console.error(e); mostraProposta(); });
+    scheda = dove;
+  } else scheda = h('section', { class: 'card' }, h('p', { class: 'muted' }, 'La proposta è in preparazione.'));
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, `Ciao ${io.nome}`), strada), avviso(), scheda, stato !== 'acquistata' ? schedaCodiceAmicoNuovo(io, ricarica) : null, schedaCertificato(cert, ricarica),
     ...(await pubblicheNuovo(io)),
     DEMO && stato !== 'proposta_inviata' && stato !== 'ne_parliamo' ? h('button', { class: 'link', type: 'button', onclick: async () => { await api.demoAvanti(); await ricarica(); } }, 'Demo: vai al passo successivo') : null, esci);
@@ -1907,6 +1928,7 @@ async function adminFipav(box) {
 
 // Tesseramento ASI. La creazione nasce spenta: da spenta l'app legge soltanto (controlla chi e' gia' tesserato).
 const TESSERE_ASI = ['A', 'B', 'C', 'C1', 'C1_GOLD', 'S', 'K', 'KM', 'LKR', 'VOLONTARIO', 'VOLONTARIO_SPORT'], QUALIFICHE_ASI = ['A', 'D', 'S', 'T', 'U', 'V'];
+const RUOLI_ASI = { A: 'Atleta', T: 'Allenatore (tecnico)', D: 'Dirigente' };
 const CAMPI_ASI = { disciplina: 'Disciplina', qualifica: 'Qualifica', tipo_tessera: 'Tipo di tessera', codice_affiliazione: 'Codice affiliazione', nome: 'Nome', cognome: 'Cognome', codice_fiscale: 'Codice fiscale', data_scadenza_certificato: 'Certificato fino al', indirizzo: 'Indirizzo', cap: 'CAP', email: 'Email' };
 let asiUltimoImport = null;
 async function schedaAsi(zona) {
@@ -1935,12 +1957,12 @@ async function schedaAsi(zona) {
     const crea = h('button', { class: 'link', type: 'button', onclick: async () => { crea.disabled = true;
       try { const a = await api.admin.asi('anteprima', x.iscritto_id); const manca = a.mancano || [];
         const conferma = h('button', { class: 'btn', type: 'button', disabled: manca.length > 0 || !s.attivo, onclick: async () => { conferma.disabled = true; try { const r = await api.admin.asi('crea', x.iscritto_id); toast(esito(r)); await ricarica(); } catch (e) { errore(e); conferma.disabled = false; } } }, 'Conferma: crea la tessera vera');
-        azioni.replaceChildren(h('p', { class: 'hand' }, 'COSA PARTE VERSO ASI'), ...Object.entries(a.corpo || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => h('div', { class: 'row' }, h('span', { class: 'muted' }, CAMPI_ASI[k] || k), h('b', {}, String(v)))),
+        azioni.replaceChildren(h('p', { class: 'hand' }, 'COSA PARTE VERSO ASI'), ...Object.entries(a.corpo || {}).filter(([, v]) => v != null && v !== '').map(([k, v]) => h('div', { class: 'row' }, h('span', { class: 'muted' }, CAMPI_ASI[k] || k), h('b', {}, k === 'qualifica' && RUOLI_ASI[v] ? `${v} · ${RUOLI_ASI[v]}` : String(v)))),
           ...[manca.length ? h('p', { class: 'allerta' }, `Non si può creare: manca ${manca.join(', ')}.`) : null, !s.attivo ? h('p', { class: 'allerta' }, 'La creazione è spenta: questa è solo un\'anteprima.') : h('p', { class: 'muted' }, 'Prima di creare, l\'app controlla su ASI che la tessera non esista già.'),
           conferma, h('button', { class: 'link', type: 'button', onclick: ricarica }, 'Chiudi')].filter(Boolean)); }
       catch (e) { errore(e); crea.disabled = false; } } }, s.attivo ? 'Crea la tessera' : 'Vedi i dati che partirebbero');
     azioni.append(controlla, crea);
-    return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, `${x.cognome} ${x.nome}`), h('span', { class: 'muted' }, x.certificato_scade_il ? `cert. ${giornoBreve(x.certificato_scade_il)}` : 'senza certificato')),
+    return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('span', { class: 'chi' }, h('b', {}, `${x.cognome} ${x.nome}`), x.qualifica && RUOLI_ASI[x.qualifica] ? h('span', { class: 'targa mini' }, RUOLI_ASI[x.qualifica]) : null), h('span', { class: 'muted' }, x.certificato_scade_il ? `cert. ${giornoBreve(x.certificato_scade_il)}` : 'senza certificato')),
       x.ha_cf ? null : h('p', { class: 'allerta' }, 'Manca il codice fiscale'), azioni);
   };
   let quanti = 15; const elenco = h('div', { class: 'lista' });
@@ -2129,6 +2151,18 @@ async function adminScheda(box, id, indietro) {
       p.fipav_matricola && p.fipav_scade_il ? h('span', { class: 'muted' }, ` · tesseramento FIPAV fino al ${data(p.fipav_scade_il)}`) : null));
   const torna = h('button', { class: 'link', type: 'button', onclick: indietro }, '‹ Torna all\'elenco');
   if (nuova) { box.replaceChildren(torna, dati); return; }
+  // Tessera ASI: codice fiscale e con che qualifica tesserarla (allenatori e dirigenti non pagano la quota)
+  const asiCard = h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Carico la tessera ASI…'));
+  api.admin.asiPersona(id).then((a) => {
+    const cf = h('input', { type: 'text', maxlength: 16, autocapitalize: 'characters', placeholder: '16 lettere e numeri', value: a.codice_fiscale || '' });
+    const ruolo = h('select', {}, ...Object.entries(RUOLI_ASI).map(([k, l]) => h('option', { value: k, selected: k === (a.qualifica || 'A') }, l)));
+    const salvaAsi = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Salva');
+    salvaAsi.addEventListener('click', async () => { salvaAsi.disabled = true; try { await api.admin.asiPersonaImposta(id, cf.value, ruolo.value); toast(ruolo.value === 'A' ? 'Salvato.' : `Salvato: su ASI sarà tesserato come ${RUOLI_ASI[ruolo.value].toLowerCase()}, senza quota tessera.`); } catch (e) { errore(e); } salvaAsi.disabled = false; });
+    asiCard.replaceChildren(h('p', { class: 'hand' }, 'TESSERA ASI'),
+      a.tessera ? h('p', { class: 'ok' }, `Tessera ${a.tessera} · stagione ${a.stagione || '?'}`) : h('p', { class: 'muted' }, 'Nessuna tessera ASI registrata per questa stagione.'),
+      campo('Codice fiscale (serve ad ASI)', cf), campo('Tesserato come', ruolo),
+      h('p', { class: 'muted' }, 'Per gli iscritti la tessera ASI è compresa nella tessera associativa annuale da 35 €: si crea quando l\'hanno pagata. Allenatori e dirigenti non la pagano: compaiono comunque in Altro → FIPAV → "Tesseramento ASI", dove si crea la tessera.'), salvaAsi);
+  }).catch((e) => { console.error(e); asiCard.remove(); });
 
   const miei = new Set(p.gruppi.map((g) => g.id));
   const sel = h('select', { 'aria-label': 'Gruppo da aggiungere' }, h('option', { value: '' }, 'Scegli un gruppo'),
@@ -2204,7 +2238,7 @@ async function adminScheda(box, id, indietro) {
   }).catch((e) => { console.error(e); schedaPal.remove(); });
   const guarda = h('button', { class: 'btn vuoto', type: 'button' }, 'Guarda la sua app');
   guarda.addEventListener('click', async () => { guarda.disabled = true; try { await apriAnteprima(id); } catch (e) { errore(e); guarda.disabled = false; } });
-  box.replaceChildren(...[torna, h('h2', {}, `${p.cognome} ${p.nome}`), h('p', { class: 'muted' }, 'Vedi la sua app come la vede lui o lei, solo da guardare.'), guarda, dati, schedaGruppi, schedaPakAdmin, schedaAbb, schedaPal, prop, schedaCert].filter(Boolean));
+  box.replaceChildren(...[torna, h('h2', {}, `${p.cognome} ${p.nome}`), h('p', { class: 'muted' }, 'Vedi la sua app come la vede lui o lei, solo da guardare.'), guarda, dati, schedaGruppi, schedaPakAdmin, schedaAbb, schedaPal, prop, schedaCert, asiCard].filter(Boolean));
 }
 
 async function certificatiInAttesa() {
@@ -2296,7 +2330,7 @@ async function adminIscritti(box) {
     } catch (e) { errore(e); apriTaglie.disabled = false; } });
   zonaTaglie.append(apriTaglie);
   const schedaTaglie = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TAGLIE E CLUB SERIES'), h('p', { class: 'muted' }, 'Le indicano gli iscritti dal loro profilo.'), zonaTaglie);
-  box.replaceChildren(...[schedaCertificatiDaSollecitare(), attesa.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATI DA CONTROLLARE'), h('p', { class: 'muted' }, 'Valgono già con la data scritta dall\'iscritto: controllali quando puoi. Se la data è sbagliata la correggi, se il certificato non va bene lo rimandi. Ogni apertura di un certificato viene registrata.'), h('div', { class: 'lista' }, ...attesa.map(rigaCert))) : null,
+  box.replaceChildren(...[schedaSenzaLivello(), schedaCertificatiDaSollecitare(), attesa.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATI DA CONTROLLARE'), h('p', { class: 'muted' }, 'Valgono già con la data scritta dall\'iscritto: controllali quando puoi. Se la data è sbagliata la correggi, se il certificato non va bene lo rimandi. Ogni apertura di un certificato viene registrata.'), h('div', { class: 'lista' }, ...attesa.map(rigaCert))) : null,
     h('button', { class: 'btn vuoto', type: 'button', onclick: () => apriScheda(null) }, 'Aggiungi una persona'), schedaExportClienti(), schedaPakTutti, schedaTaglie,
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'ISCRITTI E LIVELLI'), conta,
     scelta({ tutti: 'Tutti', senza: 'Senza livello' }, filtro, (k) => { filtro = k; dipingi(); }, 'Quali vedere'),
@@ -2699,7 +2733,7 @@ async function vistaCoach(nome, haScheda, daResponsabile = false) {
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, nome ? `Ciao ${nome}` : 'Area allenatori'), h('p', { class: 'sub' }, 'Le tue lezioni e le presenze')),
     avviso(), daResponsabile ? h('button', { class: 'link indietro', type: 'button', onclick: () => vistaAdmin('oggi', haScheda).catch(errore) }, '‹ Torna all’area responsabile') : null,
     daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, h('div', { class: 'colonne-pc' },
-      h('div', { class: 'col-princ' }, manca, schedaChiusure(), sost, box, comp),
+      h('div', { class: 'col-princ' }, manca, schedaChiusure(), schedaSenzaLivello({ soloMiei: true }), sost, box, comp),
       h('div', { class: 'col-lato' }, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche())),
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null);
   document.body.classList.add('area-largo');
@@ -3087,6 +3121,21 @@ function schedaIncassi(righe, mese) {
     scarica);
 }
 
+// Chi ha fatto la prova (o ha ricevuto la proposta) ma non si è ancora iscritto: sollecito su WhatsApp, lo manda il responsabile.
+function schedaProveNonProseguite(righe) {
+  const oggi = oggiIso();
+  const fermi = righe.filter((x) => ['proposta_inviata', 'ne_parliamo', 'non_ha_risposto', 'in_valutazione'].includes(x.stato) || (x.stato === 'prova_fissata' && x.prova && x.prova.giorno && x.prova.giorno < oggi));
+  if (!fermi.length) return null;
+  const testo = (x) => x.stato === 'prova_fissata' || x.stato === 'in_valutazione'
+    ? `Ciao ${x.nome}! 🏐 Com'è andata la prova alla Mutina Beach Academy? Ci farebbe piacere sapere se vuoi continuare con noi: ti prepariamo la proposta del corso più adatto a te.`
+    : `Ciao ${x.nome}! 🏐 Ti ricordo che nell'app della Mutina Beach Academy trovi la proposta del corso che ti abbiamo consigliato dopo la prova. Se hai dubbi su giorni, orari o prezzo scrivimi pure qui!`;
+  return piega({ titolo: `PROVA FATTA, NON ANCORA ISCRITTI (${fermi.length})`, chiave: 'prove-ferme', aperta: true },
+    h('p', { class: 'muted' }, 'Il messaggio è già scritto: si apre WhatsApp e lo mandi tu. L\'app si ricorda quando li hai sollecitati.'),
+    h('div', { class: 'lista' }, ...fermi.map((x) => h('div', { class: 'riga' },
+      h('div', { class: 'row' }, h('b', {}, `${x.cognome} ${x.nome}`), h('span', { class: 'targa mini vuota' }, STATI_NUOVI[x.stato] || x.stato)),
+      x.prova && x.prova.giorno ? h('p', { class: 'muted' }, `Prova ${giornoBreve(x.prova.giorno)}${x.inviata_il ? ` · proposta mandata il ${data(x.inviata_il)}` : ''}`) : null,
+      h('div', { class: 'link-riga mini-link' }, waSollecito(x.cellulare || x.genitore_cellulare, testo(x), `prova:${x.id}`, '💬 Sollecita su WhatsApp') || h('span', { class: 'muted' }, 'Nessun cellulare'))))));
+}
 const STATI_NUOVI = { prova_richiesta: 'Prova da fissare', prova_fissata: 'Prova fissata', in_valutazione: 'Da valutare', proposta_inviata: 'Proposta mandata', ne_parliamo: 'Ne parliamo', acquistata: 'Iscrizione pagata' };
 const etichettaGruppo = (g) => `${GIORNI[g.giorno]} ${String(g.inizia).slice(0, 5)} · ${FORMULE[g.formula]} ${LIVELLI[g.livello]} · ${SEDI[g.sede_id]} · ${g.iscritti}/${g.posti}`;
 const daFareNuovi = (righe) => righe.filter((x) => x.stato === 'prova_richiesta' || x.stato === 'in_valutazione' || x.stato === 'ne_parliamo' || (x.stato === 'proposta_inviata' && x.ricevuta_path) || (x.stato === 'prova_fissata' && x.prova && x.prova.annullata)).length;
@@ -3234,6 +3283,7 @@ async function adminNuovi(box) {
   const conta = (f) => righe.filter(f).length;
   box.replaceChildren(
     h('div', { class: 'numeri' }, h('div', {}, h('b', {}, conta(sezioni[0][1])), h('span', {}, 'prove da fissare')), h('div', {}, h('b', {}, conta(sezioni[2][1])), h('span', {}, 'da valutare')), h('div', {}, h('b', {}, conta(sezioni[3][1])), h('span', {}, 'in attesa di risposta'))),
+    schedaProveNonProseguite(righe),
     ...sezioni.map(([titolo, f]) => { const sue = righe.filter(f); return sue.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, titolo), h('div', { class: 'lista' }, ...sue.map(riga))) : null; }).filter(Boolean),
     righe.length ? h('p', { class: 'muted' }, 'Con le email automatiche accese la persona viene avvisata da sola a ogni passaggio. "Avvisa su WhatsApp" serve per scriverle di persona.')
       : h('section', { class: 'card' }, h('p', {}, 'Nessuna richiesta aperta.'), h('p', { class: 'muted' }, 'Chi entra nell\'app con un\'email che non è in archivio può chiedere la prova gratuita: la trovi qui.')));
@@ -3614,6 +3664,63 @@ async function rimpicciolisci(file) {
   } catch (e) { console.error(e); return file; }
 }
 
+// I tuoi dati per la tessera e le ricevute: codice fiscale, nascita, residenza (e codice fiscale del genitore se minorenne).
+function schedaMieiDati({ completati, titolo } = {}) {
+  const zona = h('section', { class: 'card' }, h('p', { class: 'muted' }, 'Carico i tuoi dati…'));
+  const disegna = (d) => {
+    if (!d) { zona.remove(); return; }
+    const inp = (k, attr = {}) => h('input', { type: 'text', value: d[k] || '', ...attr });
+    const c = { codice_fiscale: inp('codice_fiscale', { maxlength: 16, autocapitalize: 'characters', autocomplete: 'off', placeholder: '16 lettere e numeri' }),
+      nato_il: h('input', { type: 'date', value: d.nato_il || '' }), luogo_nascita: inp('luogo_nascita', { placeholder: 'Comune (o Stato estero)' }),
+      sesso: h('select', {}, h('option', { value: '' }, 'Scegli'), h('option', { value: 'F', selected: d.sesso === 'F' }, 'Femmina'), h('option', { value: 'M', selected: d.sesso === 'M' }, 'Maschio')),
+      via: inp('via', { placeholder: 'Via / piazza', autocomplete: 'address-line1' }), civico: inp('civico', { maxlength: 10, placeholder: 'N.' }),
+      cap: inp('cap', { maxlength: 5, inputmode: 'numeric', autocomplete: 'postal-code' }), comune: inp('comune', { autocomplete: 'address-level2' }), provincia: inp('provincia', { maxlength: 2, autocapitalize: 'characters', placeholder: 'MO' }),
+      genitore_codice_fiscale: inp('genitore_codice_fiscale', { maxlength: 16, autocapitalize: 'characters', placeholder: '16 lettere e numeri' }) };
+    const salva = h('button', { class: 'btn', type: 'button' }, 'Salva i miei dati');
+    salva.addEventListener('click', async () => { salva.disabled = true;
+      try { const dati = Object.fromEntries(Object.entries(c).map(([k, el]) => [k, el.value.trim()]));
+        const r = await api.salvaMieiDati(dati);
+        if (r.mancano && r.mancano.length) { toast(`Salvato. Manca ancora: ${r.mancano.join(', ')}.`); disegna(r); } else { toast('Dati salvati, grazie!'); disegna(r); if (completati) completati(); } }
+      catch (e) { errore(e); salva.disabled = false; } });
+    const manca = d.mancano || [];
+    zona.className = manca.length ? 'card dati-da-completare' : 'card';
+    zona.replaceChildren(h('p', { class: 'hand' }, titolo || 'I TUOI DATI'),
+      manca.length ? h('p', { class: 'allerta' }, `Servono per la tessera assicurativa e per le ricevute. Manca: ${manca.join(', ')}.`) : h('p', { class: 'ok' }, '✓ I tuoi dati sono completi.'),
+      campo('Codice fiscale', c.codice_fiscale), h('div', { class: 'due-campi' }, campo('Sesso', c.sesso), campo('Data di nascita', c.nato_il)), campo('Luogo di nascita', c.luogo_nascita),
+      h('p', { class: 'etichetta' }, 'Residenza'), h('div', { class: 'via-civico' }, campo('Via', c.via), campo('N.', c.civico)),
+      h('div', { class: 'cap-comune' }, campo('CAP', c.cap), campo('Comune', c.comune), campo('Prov.', c.provincia)),
+      d.minorenne ? [h('p', { class: 'etichetta' }, `Hai meno di 18 anni: serve il codice fiscale del genitore${d.genitore_nome ? ` (${d.genitore_nome})` : ''}`), campo('Codice fiscale del genitore', c.genitore_codice_fiscale)] : null,
+      salva);
+  };
+  api.mieiDati().then(disegna).catch((e) => { console.error(e); zona.remove(); });
+  return zona;
+}
+
+// Avviso in cima all'area iscritto se mancano codice fiscale o residenza.
+function avvisoDatiMancanti() {
+  const zona = h('div', {});
+  api.mieiDati().then((d) => { if (!d || !d.mancano || !d.mancano.length) return;
+    const vai = h('button', { class: 'btn', type: 'button' }, 'Completa i tuoi dati');
+    vai.addEventListener('click', () => { const b = [...document.querySelectorAll('.menu-casa button')].find((x) => x.textContent === PARTI_CASA.profilo); if (b) b.click(); });
+    zona.replaceChildren(h('section', { class: 'card dati-da-completare' }, h('p', { class: 'hand' }, 'MANCANO ALCUNI TUOI DATI'), h('p', {}, `Servono per la tessera assicurativa e le ricevute: ${d.mancano.join(', ')}.`), vai)); }).catch((e) => console.error(e));
+  return zona;
+}
+// Chi si allena ma non ha ancora un livello: l'allenatore (o il responsabile) lo sceglie da qui.
+function schedaSenzaLivello({ soloMiei = false } = {}) {
+  const zona = h('div', {});
+  api.senzaLivello().then((el) => {
+    const lista = el.filter((x) => !soloMiei || x.mio); if (!lista.length) return;
+    zona.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, `DA METTERE NEL LIVELLO (${lista.length})`),
+      h('p', { class: 'muted' }, soloMiei ? 'Si allenano nei tuoi gruppi ma non hanno ancora un livello: sceglilo tu dopo averli visti in campo.' : 'Si allenano ma non hanno ancora un livello: lo sceglie l\'allenatore o il responsabile.'),
+      h('div', { class: 'lista' }, ...lista.map((x) => {
+        const sel = h('select', { 'aria-label': `Livello di ${x.nome} ${x.cognome}` }, h('option', { value: '' }, 'Scegli il livello'), ...Object.entries(LIVELLI).map(([k, l]) => h('option', { value: k }, l)));
+        const riga = h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, `${x.cognome} ${x.nome}`), h('span', { class: 'muted' }, SEDI[x.sede_id] || '')), x.gruppi ? h('p', { class: 'muted' }, x.gruppi) : null, sel);
+        sel.addEventListener('change', async () => { if (!sel.value) return; sel.disabled = true; try { await api.assegnaLivello(x.id, sel.value); toast(`${x.nome} ${x.cognome}: livello ${LIVELLI[sel.value]}.`); riga.remove(); } catch (e) { errore(e); sel.disabled = false; } });
+        return riga; }))));
+  }).catch((e) => console.error(e));
+  return zona;
+}
+
 // Certificati da sollecitare: chi si allena senza certificato valido, da quanto, e il sollecito su WhatsApp (lo manda il responsabile).
 function schedaCertificatiDaSollecitare() {
   const zona = h('div', {});
@@ -3627,7 +3734,7 @@ function schedaCertificatiDaSollecitare() {
     const dipingi = () => {
       const sc = elenco.filter((x) => sede === 'tutte' || x.sede_id === sede);
       lista.replaceChildren(...sc.slice(0, quanti).map((x) => h('div', { class: 'riga' },
-        h('div', { class: 'row' }, h('span', { class: 'chi' }, h('span', { class: 'pallino-rosso', 'aria-hidden': 'true' }), h('b', {}, `${x.cognome} ${x.nome}`)), h('span', { class: x.giorni > 30 ? 'allerta' : 'muted' }, da(x))),
+        h('span', { class: 'chi' }, h('span', { class: 'pallino-rosso', 'aria-hidden': 'true' }), h('b', {}, `${x.cognome} ${x.nome}`)), h('p', { class: x.giorni > 30 ? 'allerta' : 'muted' }, da(x)),
         x.gruppi ? h('p', { class: 'muted' }, x.gruppi) : null,
         h('div', { class: 'link-riga mini-link' }, waSollecito(x.cellulare, testo(x), `certificato:${x.id}`, '💬 Sollecita su WhatsApp') || h('span', { class: 'muted' }, 'Nessun cellulare'),
           lezioniApriScheda ? h('button', { class: 'link', type: 'button', onclick: () => lezioniApriScheda(x.id) }, 'Scheda ›') : null))),
