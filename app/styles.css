@@ -524,3 +524,13 @@ body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(1
   body.area-largo .lista:has(>.riga-presenza){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
   body.area-largo .lista:has(>.riga-presenza)>:not(.riga-presenza){grid-column:1 / -1}
 }
+/* Pallino rosso: da ricordare (certificato o rata da pagare) */
+.pallino-rosso{display:inline-block;width:10px;height:10px;border-radius:50%;background:#D93025;margin-right:6px;vertical-align:middle;box-shadow:0 0 0 2px rgba(217,48,37,.2);flex:none}
+.targa.mini.rossa{background:#FDE2E2;color:#8A1C1C;border:1px solid #F3B0B0}
+.segni{display:flex;flex-wrap:wrap;gap:4px}
+.segni:empty{display:none}
+.due-campi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+/* Indietro in alto a sinistra */
+.barra-alto .indietro-alto{position:fixed;left:12px;top:12px}
+@media (min-width:1000px){body.area-admin .barra-alto .indietro-alto{left:282px}body.area-largo .barra-alto .indietro-alto{position:static;margin-right:auto}}
+.lista .row>.chi:has(>.pallino-rosso){display:flex;align-items:center;flex-wrap:nowrap}
