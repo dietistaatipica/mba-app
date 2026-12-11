@@ -26,7 +26,7 @@ function apiVera() {
     async io() {
       const sess = (await sb.auth.getSession()).data.session;
       if (!sess) return null;
-      return ok(await sb.from('iscritti').select('id,nome,cognome,sede_id,livello,taglia,club_series,fipav_matricola,invitato_da').eq('utente_id', sess.user.id).maybeSingle());
+      return ok(await sb.from('iscritti').select('id,nome,cognome,sede_id,livello,taglia,taglia_pantaloncino,club_series,fipav_matricola,invitato_da').eq('utente_id', sess.user.id).maybeSingle());
     },
     async rinnovi() { return ok(await sb.from('rinnovi').select('*')); },
     async annullaLezione(gruppo, giorno, motivo) { ok(await sb.rpc('annulla_lezione', { gruppo, giorno_lezione: giorno, motivo })); },
@@ -108,6 +108,7 @@ function apiVera() {
       ok(await sb.rpc('ricevuta_evento', { evento, percorso }));
     },
     async salvaProfilo(taglia, club) { ok(await sb.rpc('salva_profilo', { taglia_nuova: taglia || null, club })); },
+    async salvaPantaloncino(t) { ok(await sb.rpc('salva_taglia_pantaloncino', { taglia_nuova: t || null })); },
     async pak() { return ok(await sb.rpc('area_pak')); },
     async pakOfferta() { return ok(await sb.rpc('pak_offerta')); },
     async pagaProposta() { return this.chiediPagamento({ tipo: 'proposta', metodo: 'carta' }); },
@@ -203,6 +204,7 @@ function apiVera() {
       if (su.error) { console.error(su.error); throw new Error(/size|large|exceed/i.test(su.error.message) ? 'La foto è troppo grande.' : 'La foto non si è caricata: riprova.'); }
       return percorso; },
     async fotoIscritti(ids) { return ids.length ? (ok(await sb.rpc('foto_iscritti', { ids })) || {}) : {}; },
+    async avvisiIscritti(ids) { return ids.length ? (ok(await sb.rpc('avvisi_iscritti', { ids })) || {}) : {}; },
     async fotoSquadra() { return ok(await sb.rpc('foto_squadra')) || {}; },
     async linkFotoProfilo(percorsi) { const p = [...new Set(percorsi.filter(Boolean))]; if (!p.length) return {};
       const firme = ok(await sb.storage.from('foto-profilo').createSignedUrls(p, 3600)) || []; const m = {}; firme.forEach((f, k) => { if (f && f.signedUrl) m[p[k]] = f.signedUrl; }); return m; },
@@ -263,6 +265,7 @@ function apiVera() {
       async pagamenti(dal, al) { return ok(await sb.rpc('pagamenti_quadro', { dal_dato: dal, al_dato: al })); },
       async solleciti(chiavi) { return ok(await sb.rpc('solleciti_di', { chiavi })) || {}; },
       async sollecitoFatto(chiave) { return ok(await sb.rpc('sollecito_fatto', { chiave_data: chiave })); },
+      async certificatiDaSollecitare() { return ok(await sb.rpc('certificati_da_sollecitare')) || []; },
       async creditoSegna(id, azione, come) { ok(await sb.rpc('credito_segna', { id_dato: id, azione, come: come || null })); },
       async exportAnagrafica() { return ok(await sb.rpc('export_anagrafica')) || []; },
       async exportAbbonamenti() { return ok(await sb.rpc('export_abbonamenti')) || []; },
@@ -494,6 +497,7 @@ function apiDemo() {
     async entraDaNuovo() { dentro = true; ruolo = 'nuovo'; demoNuovo = null; },
     async entraDaPak() { dentro = true; ruolo = 'pak'; },
     async salvaProfilo(taglia, club) { demoProfilo.taglia = taglia || null; demoProfilo.club = club; },
+    async salvaPantaloncino(t) { demoProfilo.pantaloncino = t || null; },
     async pakOfferta() { return ruolo === 'pak' ? { puo: !demoPak.comprato, prodotto_id: 'pak11-standard', sede_id: 'modena', prezzo: 215, fino_al: '2027-08-01' } : null; },
     async pagaProposta() { demoNuovo.stato = 'acquistata'; return null; },
     async pagaPropostaRate() { demoNuovo.stato = 'acquistata'; return null; },
@@ -720,7 +724,7 @@ function apiDemo() {
     },
     async io() { if (ruolo === 'nuovo') return demoNuovo ? { id: 'nuovo', nome: demoNuovo.nome, cognome: demoNuovo.cognome, sede_id: demoNuovo.sede, livello: null } : null;
       if (ruolo === 'pak') return { id: 'pak', nome: 'Paolo', cognome: 'Galli', sede_id: 'modena', livello: 'skill' };
-      return { id: 'demo', nome: 'Giulia', cognome: 'Rossi', sede_id: 'modena', livello: 'skill', taglia: demoProfilo.taglia, club_series: demoProfilo.club }; },
+      return { id: 'demo', nome: 'Giulia', cognome: 'Rossi', sede_id: 'modena', livello: 'skill', taglia: demoProfilo.taglia, taglia_pantaloncino: demoProfilo.pantaloncino, club_series: demoProfilo.club }; },
     async rinnovi() {
       if (ruolo === 'pak') return [];
       return [{ abbonamento_attuale: 'demo-1', prodotto_id: 'standard-1-quadrimestre', sede_id: 'modena', prezzo_listino: 275,
@@ -771,6 +775,7 @@ function apiDemo() {
     async caricaFotoProfilo(file) { return URL.createObjectURL(file); },
     async fotoIscritti(ids) { const m = {}; ids.forEach((id, k) => { if (k % 3 === 0) m[id] = demoFoto(['#fef18c', '#bfe3f4', '#f7c9a9'][k % 3], ''); }); return m; },
     async fotoSquadra() { return {}; },
+    async avvisiIscritti(ids) { const m = {}; ids.forEach((id, k) => { if (k % 4 === 1) m[id] = { certificato: null, da_pagare: 120 }; if (k % 4 === 2) m[id] = { certificato: 'scaduto', da_pagare: null }; }); return m; },
     async linkFotoProfilo(p) { const m = {}; p.forEach((x) => { if (x) m[x] = x; }); return m; },
     async linkFoto(p) { const m = {}; p.forEach((x, k) => { if (!x) return; m[x] = demoFotoSoci[x] || demoFoto(['#fef18c', '#bfe3f4', '#f7c9a9'][k % 3], 'Foto di esempio'); }); return m; },
     async risultatiTorneo(ente, codice) { return { torneo: { ente, codice, nome: 'Torneo di esempio', tipologia: 'Serie Beach 1', dal: dataISO(new Date(Date.now() - 6 * 864e5)), citta: 'Bologna', link: 'https://www.federvolley.it' },
@@ -865,6 +870,10 @@ function apiDemo() {
         async creditoSegna() {},
         async solleciti() { return {}; },
         async sollecitoFatto() { return { quante: 1, ultimo_il: new Date().toISOString() }; },
+        async certificatiDaSollecitare() { const g = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+          return [{ id: 'i1', nome: 'Paolo', cognome: 'Galli', cellulare: '+39 333 0000003', sede_id: 'modena', stato: 'scaduto', scaduto_il: g(64), giorni: 64, gruppi: 'gio 18:30 Game' },
+            { id: 'i5', nome: 'Davide', cognome: 'Marini', cellulare: '+39 333 0000005', sede_id: 'modena', stato: 'mancante', manca_dal: g(21), giorni: 21, gruppi: 'gio 18:30 Game' },
+            { id: 'i9', nome: 'Elisa', cognome: 'Fontana', cellulare: '+39 333 0000001', sede_id: 'mantova', stato: 'mancante', manca_dal: g(3), giorni: 3, gruppi: 'lun 19:00 First' }]; },
         async pagamenti() { const oggi = new Date(); const g = (n) => new Date(oggi.getTime() + n * 864e5).toISOString().slice(0, 10);
           return { abbonamenti_senza_pagamenti: 0,
             ricevuti: [{ quando: g(-2) + 'T10:00:00Z', tipo: 'Corso', descrizione: 'Standard · 2 volte a settimana · quadrimestre · rata 1 di 3', sede: 'modena', importo: 105, metodo: 'carta', cognome: 'Rossi', nome: 'Giulia' },
@@ -1086,10 +1095,16 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '73 dell\'11 dicembre';
+const VERSIONE = '74 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
-const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
+// Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
+const storia = []; let inRitorno = false;
+function ricorda(torna) { if (inRitorno || typeof torna !== 'function') return; storia.push(torna); if (storia.length > 30) storia.shift(); try { history.pushState({ mba: storia.length }, ''); } catch (e) { /* niente */ } document.querySelectorAll('.indietro-alto').forEach((b) => { b.hidden = false; }); }
+async function tornaIndietro() { const fn = storia.pop(); if (!fn) return; inRitorno = true; try { await fn(); } catch (e) { errore(e); } finally { inRitorno = false; } window.scrollTo({ top: 0 }); }
+window.addEventListener('popstate', () => { if (storia.length) tornaIndietro(); });
+const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto indietro-alto', type: 'button', hidden: !storia.length, onclick: () => { if (storia.length) history.back(); } }, '‹ Indietro'),
+  h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
   h('button', { class: 'esci-alto', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
 const mostra = (...nodi) => { document.body.classList.remove('con-menu-basso', 'area-admin', 'area-largo'); app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 // Scegli il PIN: la prossima volta si entra con email + PIN, senza aspettare il codice
@@ -1517,7 +1532,7 @@ async function vistaCasa(daIscritto = false) {
         schedaNotifiche(), linkFaq()] };
     if (!PARTI_CASA[parteCasa]) parteCasa = 'corsi';
     const corpo = h('div', { class: 'parte-casa' });
-    const mostraParte = (k) => { parteCasa = k; corpo.replaceChildren(...parti[k].flat().filter(Boolean)); };
+    const mostraParte = (k, daStoria = false) => { if (!daStoria && parteCasa !== k) { const prima = parteCasa; ricorda(() => { mostraParte(prima, true); menuCasa.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === PARTI_CASA[prima]))); }); } parteCasa = k; corpo.replaceChildren(...parti[k].flat().filter(Boolean)); };
     mostraParte(parteCasa);
     const menuCasa = h('nav', { class: 'menu-casa', 'aria-label': 'Sezioni' }, scelta(PARTI_CASA, parteCasa, (k) => { mostraParte(k); if (menuCasa.getBoundingClientRect().top < 0) corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Sezioni'));
     const mioAvatar = avatar(io.nome, io.cognome, null, 52);
@@ -2090,6 +2105,7 @@ async function adminFipavSolo(box) {
 }
 
 async function adminScheda(box, id, indietro) {
+  if (indietro) ricorda(indietro);
   const nuova = !id;
   const [p, gruppi, listino, paks] = await Promise.all([nuova ? Promise.resolve({ gruppi: [], abbonamenti: [], certificati: [], sede_id: 'modena' }) : api.admin.scheda(id), api.admin.gruppi(), nuova ? Promise.resolve([]) : api.admin.listino(),
     nuova ? Promise.resolve([]) : api.admin.pakDi(id).catch((e) => { console.error(e); return []; })]);
@@ -2108,7 +2124,7 @@ async function adminScheda(box, id, indietro) {
   const dati = h('section', { class: 'card' }, h('p', { class: 'hand' }, nuova ? 'NUOVA PERSONA' : 'DATI'),
     campo('Nome', c.nome), campo('Cognome', c.cognome), campo('Email (quella con cui entra nell\'app)', c.email), campo('Cellulare', c.cellulare), campo('Sede', c.sede), campo('Livello', c.livello),
     !nuova && p.entrato_in_app ? h('p', { class: 'muted' }, 'È già entrata nell\'app. Se cambi l\'email, dovrà rientrare con quella nuova.') : null, salva,
-    nuova ? null : h('p', { class: 'muted' }, [`Taglia: ${p.taglia || 'non indicata'}`, `Club Series: ${p.club_series === true ? 'sì' : p.club_series === false ? 'no' : 'non indicato'}`, p.tessera_scade_il ? `Tessera fino al ${data(p.tessera_scade_il)}` : 'Senza tessera'].join(' · ')),
+    nuova ? null : h('p', { class: 'muted' }, [`Canotta: ${p.taglia || 'non indicata'}`, `Vuole giocare le Club Series: ${p.club_series === true ? 'sì' : p.club_series === false ? 'no' : 'non indicato'}`, p.tessera_scade_il ? `Tessera fino al ${data(p.tessera_scade_il)}` : 'Senza tessera'].join(' · ')),
     nuova ? null : h('p', {}, p.fipav_matricola ? h('b', {}, `Matricola FIPAV ${p.fipav_matricola}`) : h('span', { class: 'muted' }, 'Nessuna matricola FIPAV'),
       p.fipav_matricola && p.fipav_scade_il ? h('span', { class: 'muted' }, ` · tesseramento FIPAV fino al ${data(p.fipav_scade_il)}`) : null));
   const torna = h('button', { class: 'link', type: 'button', onclick: indietro }, '‹ Torna all\'elenco');
@@ -2270,16 +2286,17 @@ async function adminIscritti(box) {
   apriTaglie.addEventListener('click', async () => { apriTaglie.disabled = true;
     try { const r = await api.admin.taglieEClub(); const conta = (f) => r.filter(f).length; const club = r.filter((x) => x.club_series === true);
       const csv = h('button', { class: 'link', type: 'button', onclick: () => { const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        const testo = [['Cognome', 'Nome', 'Sede', 'Livello', 'Taglia', 'Club Series'].map(q).join(';'), ...r.map((x) => [x.cognome, x.nome, SEDI[x.sede_id] || '', LIVELLI[x.livello] || '', x.taglia || '', x.club_series === true ? 'Sì' : x.club_series === false ? 'No' : ''].map(q).join(';'))].join('\r\n');
+        const testo = [['Cognome', 'Nome', 'Sede', 'Livello', 'Canotta', 'Pantaloncino', 'Vuole giocare le Club Series'].map(q).join(';'), ...r.map((x) => [x.cognome, x.nome, SEDI[x.sede_id] || '', LIVELLI[x.livello] || '', x.taglia || '', x.pantaloncino || '', x.club_series === true ? 'Sì' : x.club_series === false ? 'No' : ''].map(q).join(';'))].join('\r\n');
         const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + testo], { type: 'text/csv;charset=utf-8' })), download: 'taglie-club-series.csv' }); document.body.append(a); a.click(); a.remove(); } }, 'Scarica l\'elenco (Excel)');
-      zonaTaglie.replaceChildren(h('div', { class: 'targhe' }, ...TAGLIE.map((t) => h('span', { class: conta((x) => x.taglia === t) ? 'targa mini' : 'targa mini vuota' }, `${t}: ${conta((x) => x.taglia === t)}`))),
-        h('p', { class: 'muted' }, `${conta((x) => !x.taglia)} su ${r.length} non hanno ancora indicato la taglia.`),
-        h('p', {}, h('b', {}, `Club Series: ${club.length} sì`), ` · ${conta((x) => x.club_series === false)} no · ${conta((x) => x.club_series == null)} non hanno risposto`),
+      zonaTaglie.replaceChildren(h('p', { class: 'etichetta' }, 'Canotte'), h('div', { class: 'targhe' }, ...TAGLIE.map((t) => h('span', { class: conta((x) => x.taglia === t) ? 'targa mini' : 'targa mini vuota' }, `${t}: ${conta((x) => x.taglia === t)}`))),
+        h('p', { class: 'etichetta' }, 'Pantaloncini'), h('div', { class: 'targhe' }, ...TAGLIE.map((t) => h('span', { class: conta((x) => x.pantaloncino === t) ? 'targa mini' : 'targa mini vuota' }, `${t}: ${conta((x) => x.pantaloncino === t)}`))),
+        h('p', { class: 'muted' }, `Canotta non indicata da ${conta((x) => !x.taglia)} su ${r.length}, pantaloncino da ${conta((x) => !x.pantaloncino)}.`),
+        h('p', {}, h('b', {}, `Vogliono giocare le Club Series: ${club.length}`), ` · ${conta((x) => x.club_series === false)} no · ${conta((x) => x.club_series == null)} non hanno risposto`),
         club.length ? h('p', { class: 'muted' }, club.map((x) => `${x.cognome} ${x.nome}`).join(', ')) : '', csv);
     } catch (e) { errore(e); apriTaglie.disabled = false; } });
   zonaTaglie.append(apriTaglie);
   const schedaTaglie = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TAGLIE E CLUB SERIES'), h('p', { class: 'muted' }, 'Le indicano gli iscritti dal loro profilo.'), zonaTaglie);
-  box.replaceChildren(...[attesa.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATI DA CONTROLLARE'), h('p', { class: 'muted' }, 'Valgono già con la data scritta dall\'iscritto: controllali quando puoi. Se la data è sbagliata la correggi, se il certificato non va bene lo rimandi. Ogni apertura di un certificato viene registrata.'), h('div', { class: 'lista' }, ...attesa.map(rigaCert))) : null,
+  box.replaceChildren(...[schedaCertificatiDaSollecitare(), attesa.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CERTIFICATI DA CONTROLLARE'), h('p', { class: 'muted' }, 'Valgono già con la data scritta dall\'iscritto: controllali quando puoi. Se la data è sbagliata la correggi, se il certificato non va bene lo rimandi. Ogni apertura di un certificato viene registrata.'), h('div', { class: 'lista' }, ...attesa.map(rigaCert))) : null,
     h('button', { class: 'btn vuoto', type: 'button', onclick: () => apriScheda(null) }, 'Aggiungi una persona'), schedaExportClienti(), schedaPakTutti, schedaTaglie,
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'ISCRITTI E LIVELLI'), conta,
     scelta({ tutti: 'Tutti', senza: 'Senza livello' }, filtro, (k) => { filtro = k; dipingi(); }, 'Quali vedere'),
@@ -2464,14 +2481,15 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
     carica();
     return box;
   })() : null;
-  const avatari = {};
+  const avatari = {}, avvisiNomi = {};
   const righe = g.iscritti.map((p) => {
     const avvisi = [p.extra ? 'Solo per oggi' : null, p.prova ? 'Prova gratuita' : null, p.pak ? 'Pak 11' : null, p.recupero ? 'Recupero' : null, p.presenza === 'annullato_da_iscritto' ? 'Ha avvisato che non viene' : null,
       p.certificato === 'scaduto' ? 'Certificato scaduto' : p.certificato === 'mancante' ? 'Certificato mancante' : null].filter(Boolean);
     const linkScheda = lezioniApriScheda ? h('button', { class: 'link piccolo', type: 'button', onclick: () => lezioniApriScheda(p.id) }, 'Scheda ›') : null;
     const tel = scrivibile && p.cellulare ? h('a', { class: 'link tel', href: `tel:${String(p.cellulare).replace(/[^+\d]/g, '')}` }, '📞 ' + p.cellulare) : null;
     const av = avatar(p.nome, p.cognome, null, 40); if (p.id) avatari[p.id] = av;
-    const nome = h('span', { class: 'chi chi-foto' }, av, h('span', { class: 'chi' }, h('b', {}, `${p.cognome} ${p.nome}`), ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a))));
+    const nomeB = h('b', {}, `${p.cognome} ${p.nome}`), segni = h('span', { class: 'segni' }); if (p.id) avvisiNomi[p.id] = { nomeB, segni, cert: p.certificato };
+    const nome = h('span', { class: 'chi chi-foto' }, av, h('span', { class: 'chi' }, nomeB, ...avvisi.map((a) => h('span', { class: 'targa mini vuota' }, a)), segni));
     const sotto = linkScheda || tel ? h('div', { class: 'link-riga mini-link' }, linkScheda, tel) : null;
     if (!scrivibile) return h('div', { class: 'riga' }, h('div', { class: 'row' }, nome, g.salvate_il && p.presenza ? h('span', { class: p.presenza === 'presente' ? 'ok' : 'allerta' }, p.presenza === 'presente' ? 'Presente' : 'Assente') : null), sotto, togliExtra(p));
     // Tutta la riga si tocca: il pallino diventa verde con ✓ quando la persona c'è.
@@ -2485,6 +2503,7 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
       p.prova ? feedbackProva(p) : null, togliExtra(p));
   });
   riempiAvatarIscritti(avatari);
+  segnaAvvisi(avvisiNomi);
   const salva = scrivibile && g.iscritti.length ? h('button', { class: 'btn', type: 'button', onclick: async () => {
     salva.disabled = true;
     const presenti = [...stato].filter(([, v]) => v === 'presente').map(([k]) => k), assenti = [...stato].filter(([, v]) => v === 'assente').map(([k]) => k);
@@ -3595,6 +3614,34 @@ async function rimpicciolisci(file) {
   } catch (e) { console.error(e); return file; }
 }
 
+// Certificati da sollecitare: chi si allena senza certificato valido, da quanto, e il sollecito su WhatsApp (lo manda il responsabile).
+function schedaCertificatiDaSollecitare() {
+  const zona = h('div', {});
+  (async () => {
+    let elenco = []; try { elenco = await api.admin.certificatiDaSollecitare(); } catch (e) { console.error(e); return; }
+    if (!elenco.length) return;
+    let sede = 'tutte', quanti = 15;
+    const lista = h('div', { class: 'lista' });
+    const da = (x) => x.stato === 'mancante' ? `Manca da ${x.giorni} ${x.giorni === 1 ? 'giorno' : 'giorni'}` : `Scaduto da ${x.giorni} ${x.giorni === 1 ? 'giorno' : 'giorni'} · scadenza ${data(x.scaduto_il)}`;
+    const testo = (x) => `Ciao ${x.nome}! Ti ricordiamo che per allenarti con la Mutina Beach Academy serve il certificato medico valido: il tuo ${x.stato === 'mancante' ? 'non risulta ancora caricato' : `è scaduto il ${data(x.scaduto_il)}`}. Puoi caricarlo dall'app (Corsi → Certificato medico) in un attimo. Grazie! 🏐`;
+    const dipingi = () => {
+      const sc = elenco.filter((x) => sede === 'tutte' || x.sede_id === sede);
+      lista.replaceChildren(...sc.slice(0, quanti).map((x) => h('div', { class: 'riga' },
+        h('div', { class: 'row' }, h('span', { class: 'chi' }, h('span', { class: 'pallino-rosso', 'aria-hidden': 'true' }), h('b', {}, `${x.cognome} ${x.nome}`)), h('span', { class: x.giorni > 30 ? 'allerta' : 'muted' }, da(x))),
+        x.gruppi ? h('p', { class: 'muted' }, x.gruppi) : null,
+        h('div', { class: 'link-riga mini-link' }, waSollecito(x.cellulare, testo(x), `certificato:${x.id}`, '💬 Sollecita su WhatsApp') || h('span', { class: 'muted' }, 'Nessun cellulare'),
+          lezioniApriScheda ? h('button', { class: 'link', type: 'button', onclick: () => lezioniApriScheda(x.id) }, 'Scheda ›') : null))),
+        ...(sc.length > quanti ? [h('button', { class: 'link', type: 'button', onclick: () => { quanti += 15; dipingi(); } }, `Mostra altri (${sc.length - quanti})`)] : []));
+    };
+    dipingi();
+    const sedi = [...new Set(elenco.map((x) => x.sede_id))];
+    zona.replaceChildren(piega({ titolo: `CERTIFICATI DA SOLLECITARE (${elenco.length})`, chiave: 'cert-sollecitare', aperta: true, nota: 'dal più vecchio' },
+      h('p', { class: 'muted' }, 'Chi si allena con il certificato scaduto o mancante. Il messaggio è già scritto: si apre WhatsApp e lo mandi tu. L\'app si ricorda quando l\'hai sollecitato.'),
+      sedi.length > 1 ? scelta({ tutte: 'Tutte', modena: 'Modena', mantova: 'Mantova' }, sede, (k) => { sede = k; quanti = 15; dipingi(); }, 'Sede') : null, lista));
+  })();
+  return zona;
+}
+
 // Foto profilo: ritaglio quadrato 480 px, così si carica in fretta.
 async function fotoQuadrata(file) {
   const img = await createImageBitmap(file); const lato = Math.min(img.width, img.height);
@@ -3611,6 +3658,22 @@ function avatar(nome, cognome, url, lato = 40) {
   return el;
 }
 function metti(el, url) { const testo = el.textContent; const img = h('img', { src: url, alt: '' }); img.addEventListener('error', () => { el.textContent = testo; }); el.replaceChildren(img); }
+// Pallino rosso accanto al nome di chi non ha pagato una rata scaduta o non ha il certificato: l'allenatore glielo ricorda in campo.
+async function segnaAvvisi(mappa) {
+  try {
+    const ids = Object.keys(mappa); if (!ids.length) return;
+    const av = await api.avvisiIscritti(ids);
+    for (const [id, a] of Object.entries(av || {})) {
+      const m = mappa[id]; if (!m) continue;
+      const cert = a.certificato === 'mancante' || a.certificato === 'scaduto';
+      const cosa = [cert && !(m.cert === 'mancante' || m.cert === 'scaduto') ? (a.certificato === 'mancante' ? 'Certificato mancante' : 'Certificato scaduto') : null, Number(a.da_pagare) > 0 ? `Da pagare ${euro(a.da_pagare)}` : null].filter(Boolean);
+      const motivo = [cert ? (a.certificato === 'mancante' ? 'manca il certificato' : 'certificato scaduto') : null, Number(a.da_pagare) > 0 ? 'una rata da pagare' : null].filter(Boolean).join(' e ');
+      if (!motivo) continue;
+      m.nomeB.prepend(h('span', { class: 'pallino-rosso', title: `Da ricordare: ${motivo}`, role: 'img', 'aria-label': `Da ricordare: ${motivo}` }));
+      m.segni.replaceChildren(...cosa.map((c) => h('span', { class: 'targa mini rossa' }, c)));
+    }
+  } catch (e) { console.error(e); }
+}
 // Riempie gli avatar di una lista di iscritti: { id: elemento }.
 async function riempiAvatarIscritti(mappa) {
   try {
@@ -4328,7 +4391,7 @@ function menuLaterale(voci, quale, apri, nome) {
   const segna = (k) => Object.entries(pulsanti).forEach(([kk, b]) => b.setAttribute('aria-current', kk === k ? 'page' : 'false'));
   const ordine = [...PRINCIPALI_ADMIN.filter((k) => voci[k]), ...Object.keys(voci).filter((k) => !PRINCIPALI_ADMIN.includes(k))];
   const voce = (k) => { const [, testo, n] = String(voci[k]).match(/^(.*?)(?: \((\d+)\))?$/) || [null, voci[k]];
-    const b = h('button', { type: 'button', class: 'lat-voce' }, h('span', { class: 'lat-icona', 'aria-hidden': 'true' }, ICONE_ADMIN[k] || '•'), h('span', { class: 'lat-testo' }, testo), n ? h('span', { class: 'lat-conto' }, n) : null);
+    const b = h('button', { type: 'button', class: 'lat-voce', 'data-k': k }, h('span', { class: 'lat-icona', 'aria-hidden': 'true' }, ICONE_ADMIN[k] || '•'), h('span', { class: 'lat-testo' }, testo), n ? h('span', { class: 'lat-conto' }, n) : null);
     b.addEventListener('click', () => { segna(k); apri(k); window.scrollTo({ top: 0 }); }); pulsanti[k] = b; return b; };
   const nav = h('nav', { class: 'menu-laterale', 'aria-label': 'Sezioni (computer)' },
     h('div', { class: 'lat-marchio' }, h('img', { src: 'icons/icona_MBA_192.png', alt: '', width: 40, height: 40 }), h('div', {}, h('b', {}, 'Mutina Beach'), h('span', {}, 'Area responsabile'))),
@@ -4351,8 +4414,10 @@ async function vistaAdmin(quale = 'oggi', haScheda = false) {
   if (segreteria && (quale === 'compensi' || quale === 'squadra')) quale = 'oggi';
   const voci = Object.fromEntries(Object.entries(SCHEDE_ADMIN).filter(([k]) => !(segreteria && (k === 'compensi' || k === 'squadra'))).map(([k, [l]]) => [k, k === 'avvisi' && nuovi ? `${l} (${nuovi})` : k === 'nuovi' && daFare ? `${l} (${daFare})` : k === 'fipav' && fipavNuove ? `${l} (${fipavNuove})` : l]));
   // Ogni sezione si carica in un riquadro suo: se tocchi un'altra sezione prima che finisca, quella vecchia non copre la nuova.
-  let dentro = box;
+  let dentro = box, sezioneAttuale = null;
   const apri = async (k) => {
+    if (sezioneAttuale && sezioneAttuale !== k) { const prima = sezioneAttuale; ricorda(() => { document.querySelectorAll('.lat-voce').forEach((b) => b.setAttribute('aria-current', b.dataset.k === prima ? 'page' : 'false')); return apri(prima); }); }
+    sezioneAttuale = k;
     const qui = h('div', { class: 'pagina' }, h('p', { class: 'muted' }, 'Carico…'));
     dentro.replaceChildren(qui);
     const attuale = qui;
@@ -4360,11 +4425,11 @@ async function vistaAdmin(quale = 'oggi', haScheda = false) {
   };
   mostra(h('div', { class: 'hero' }, marchio(), h('h1', {}, 'Area responsabile'), h('p', { class: 'sub' }, 'Rinnovi, lezioni, gruppi e tesseramenti')),
     avviso(), menuLaterale(voci, quale, apri), menuAdmin(voci, quale, apri), box,
-    h('button', { class: 'link', type: 'button', onclick: async () => { document.body.classList.remove('largo'); let c = null; try { c = await api.mioCoach(); } catch (e) { console.error(e); } vistaCoach(c && c.nome, haScheda, true).catch(errore); } }, 'Vai all’area allenatori'),
+    h('button', { class: 'link', type: 'button', onclick: async () => { ricorda(() => vistaAdmin(quale, haScheda)); document.body.classList.remove('largo'); let c = null; try { c = await api.mioCoach(); } catch (e) { console.error(e); } vistaCoach(c && c.nome, haScheda, true).catch(errore); } }, 'Vai all’area allenatori'),
     h('button', { class: 'link', type: 'button', onclick: async () => {
       if (!haScheda) { if (!confirm('Per vedere l\'area iscritto ti serve una scheda iscritto: la collego a quella con la tua email, o te ne creo una. Va bene?')) return;
         try { await api.creaMiaScheda(); } catch (e) { errore(e); return; } }
-      document.body.classList.remove('largo'); vistaCasa(true); } }, 'Vai all\'area iscritto'));
+      ricorda(() => vistaAdmin(quale, haScheda)); document.body.classList.remove('largo'); vistaCasa(true); } }, 'Vai all\'area iscritto'));
   document.body.classList.add('area-admin');
   await apri(quale);
 }
@@ -4375,9 +4440,12 @@ function campiProfilo(io) {
   let taglia = io.taglia || '', club = io.club_series;
   const salva = async (messaggio) => { try { await api.salvaProfilo(taglia, club); toast(messaggio); } catch (e) { errore(e); } };
   const sel = h('select', {}, h('option', { value: '' }, 'Non indicata'), ...TAGLIE.map((t) => h('option', { value: t, selected: taglia === t }, t)));
-  sel.addEventListener('change', () => { taglia = sel.value; salva(taglia ? `Taglia ${taglia} salvata.` : 'Taglia tolta.'); });
-  return [campo('Taglia per l\'abbigliamento', sel), h('p', { class: 'muted' }, 'Giochi le Club Series con la scuola?'),
-    scelta({ si: 'Sì', no: 'No' }, club === true ? 'si' : club === false ? 'no' : '', (k) => { club = k === 'si'; salva(club ? 'Segnato: giochi le Club Series.' : 'Segnato: non giochi le Club Series.'); }, 'Club Series')];
+  sel.addEventListener('change', () => { taglia = sel.value; salva(taglia ? `Taglia canotta ${taglia} salvata.` : 'Taglia canotta tolta.'); });
+  const pant = h('select', {}, h('option', { value: '' }, 'Non indicata'), ...TAGLIE.map((t) => h('option', { value: t, selected: io.taglia_pantaloncino === t }, t)));
+  pant.addEventListener('change', async () => { try { await api.salvaPantaloncino(pant.value); toast(pant.value ? `Taglia pantaloncino ${pant.value} salvata.` : 'Taglia pantaloncino tolta.'); } catch (e) { errore(e); } });
+  return [h('p', { class: 'etichetta' }, 'Le tue taglie per l\'abbigliamento MBA'), h('div', { class: 'due-campi' }, campo('Canotta', sel), campo('Pantaloncino', pant)),
+    h('p', { class: 'etichetta' }, 'Vuoi giocare le Club Series con la scuola?'),
+    scelta({ si: 'Sì', no: 'No' }, club === true ? 'si' : club === false ? 'no' : '', (k) => { club = k === 'si'; salva(club ? 'Segnato: vuoi giocare le Club Series.' : 'Segnato: non vuoi giocare le Club Series.'); }, 'Club Series')];
 }
 
 /* ---------------- area iscritto: tornei e camp ---------------- */

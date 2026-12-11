@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 85). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 86). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -91,3 +91,10 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - `iscritti.foto`, `iscritti.foto_genitore_ok`, `collaboratori.foto`; cartella privata `foto-profilo` (cartella = id utente), la vedono tutti quelli entrati nell'app con link temporanei.
 - RPC: `mia_foto`, `imposta_mia_foto(percorso, genitore_ok)` (sotto i 18 anni serve la spunta del genitore), `foto_iscritti(ids)`, `foto_squadra`.
 - Nell'app: riquadro "La tua foto" nel Profilo dell'iscritto e in fondo all'area allenatore; foto (o iniziali) nelle liste presenze.
+
+## Certificati da sollecitare, pallino rosso, Indietro, taglie (SQL 85)
+
+- `certificati_da_sollecitare()` (responsabile): chi si allena con certificato scaduto/mancante e da quanti giorni; in Iscritti c'è il riquadro con il sollecito WhatsApp (chiave `certificato:<id>` in `solleciti`).
+- `avvisi_iscritti(ids)` (allenatori e responsabile): certificato e rate scadute; nelle presenze pallino rosso accanto al nome.
+- `iscritti.taglia` = canotta, `iscritti.taglia_pantaloncino` = pantaloncino (`salva_taglia_pantaloncino`). Domanda: "Vuoi giocare le Club Series?".
+- Pulsante "‹ Indietro" in alto (anche tasto indietro del telefono): `ricorda(funzione)` salva dove tornare.
