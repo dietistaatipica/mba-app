@@ -88,6 +88,7 @@ function apiVera() {
       ok(await sb.rpc('carica_certificato', { percorso, tipo_certificato: tipo, scadenza, informativa: true }));
     },
     async area() { return ok(await sb.rpc('area_iscritto')); },
+    async guardaCome(iscritto) { return ok(await sb.rpc('guarda_come', { iscritto })); },
     async nonCiSono(gruppo, giorno) { ok(await sb.rpc('non_ci_sono', { gruppo, giorno_lezione: giorno })); },
     async ciSono(gruppo, giorno) { ok(await sb.rpc('ci_sono', { gruppo, giorno_lezione: giorno })); },
     async prenotaRecupero(gruppo, giorno) { ok(await sb.rpc('prenota_recupero', { gruppo, giorno_lezione: giorno })); },
@@ -689,6 +690,14 @@ function apiDemo() {
       demoSalvate[giorno + gruppo] = new Date().toISOString(); return demoSalvate[giorno + gruppo];
     },
     async collega() { return ruolo; },
+    async guardaCome(id) {
+      const io = (await this.io()) || {};
+      const prendi = async (f, base) => { try { return await f(); } catch (_e) { return base; } };
+      return { io: { ...io, id, nome: io.nome || 'Giulia', cognome: io.cognome || 'Rossi', sede_id: io.sede_id || 'modena' }, proposta: null, area: await prendi(() => this.area(), null),
+        gratuite: [], certificato: await prendi(() => this.mioCertificato(), null), pak: await prendi(() => this.pak(), null), pak_offerta: null, eventi: await prendi(() => this.eventi(), null),
+        rate: await prendi(() => this.mieRate(), []), premi: await prendi(() => this.premi(), null), tessera: await prendi(() => this.miaTessera(), null), amico: await prendi(() => this.codiceAmico(), null),
+        coda: await prendi(() => this.codaPerMe(), null), richieste_tornei: [], fipav: null };
+    },
     async io() { if (ruolo === 'nuovo') return demoNuovo ? { id: 'nuovo', nome: demoNuovo.nome, cognome: demoNuovo.cognome, sede_id: demoNuovo.sede, livello: null } : null;
       if (ruolo === 'pak') return { id: 'pak', nome: 'Paolo', cognome: 'Galli', sede_id: 'modena', livello: 'skill' };
       return { id: 'demo', nome: 'Giulia', cognome: 'Rossi', sede_id: 'modena', livello: 'skill', taglia: demoProfilo.taglia, club_series: demoProfilo.club }; },
@@ -988,7 +997,50 @@ function apiDemo() {
   };
 }
 
-const api = DEMO ? apiDemo() : apiVera();
+let api = DEMO ? apiDemo() : apiVera();
+const apiBase = api;
+
+/* ---------------- "Vedi come lo vede lui": l'area di un iscritto, solo da guardare ---------------- */
+// Il responsabile apre la scheda di un iscritto e tocca "Guarda la sua app": l'app mostra la sua area con i suoi dati
+// (presi tutti insieme da guarda_come), ma ogni azione (prenotare, pagare, salvare...) viene bloccata.
+let ANTEPRIMA = null, schedaDaRiaprire = null;
+const LETTURE_LIBERE = new Set(['sessione', 'evento', 'scontoIban', 'prossimeChiusure', 'dirette', 'calendario', 'bacheca', 'torneiRisultati', 'torneo', 'storico',
+  'eventiPubblici', 'faq', 'linkFoto', 'fotoSocio', 'socioBacheca', 'pushChiave', 'linkTessera', 'social', 'admin']);
+function apiAnteprima(base, b) {
+  const finte = {
+    collega: async () => 'iscritto', informativa: async () => null, miaSquadra: async () => ({}), io: async () => b.io, proposta: async () => b.proposta || null,
+    area: async () => b.area || null, mieGratuite: async () => b.gratuite || [], mioCertificato: async () => b.certificato || null, pak: async () => b.pak || null,
+    pakOfferta: async () => b.pak_offerta || null, eventi: async () => b.eventi || null, mieRate: async () => b.rate || [], premi: async () => b.premi || null,
+    miaTessera: async () => b.tessera || null, codiceAmico: async () => b.amico || null, codaPerMe: async () => b.coda || { piene: [], mie: [] },
+    mieRichiesteTornei: async () => b.richieste_tornei || [],
+    rinnovi: async () => (await base.rinnovi()).filter((r) => r.iscritto_id === b.io.id),
+    fipav: async () => ({ ...(await base.fipav()), richiesta: b.fipav || null }),
+    esci: async () => { throw new Error('Sei nell\'anteprima: per uscire tocca "Torna alla scheda" in alto.'); } };
+  return new Proxy(base, { get(t, k) {
+    if (k in finte) return finte[k];
+    const v = t[k];
+    if (typeof v !== 'function' || LETTURE_LIBERE.has(k)) return typeof v === 'function' ? v.bind(t) : v;
+    return async () => { throw new Error('Sei nell\'anteprima: qui puoi solo guardare, non cambiare nulla.'); };
+  } });
+}
+async function apriAnteprima(id) {
+  const b = await apiBase.guardaCome(id);
+  ANTEPRIMA = { id, nome: `${b.io.nome || ''} ${b.io.cognome || ''}`.trim() };
+  api = apiAnteprima(apiBase, b);
+  parteCasa = 'corsi';
+  document.body.classList.remove('largo');
+  await vistaCasa(true);
+  window.scrollTo(0, 0);
+}
+function chiudiAnteprima() {
+  if (!ANTEPRIMA) return;
+  schedaDaRiaprire = ANTEPRIMA.id;
+  ANTEPRIMA = null; api = apiBase; parteCasa = 'corsi';
+  vistaAdmin('iscritti', adminHaScheda).catch(errore);
+}
+const bandaAnteprima = () => ANTEPRIMA ? h('div', { class: 'banda-anteprima' },
+  h('p', {}, h('b', {}, `Stai guardando l'app di ${ANTEPRIMA.nome}`), h('br'), 'Solo da guardare: i pulsanti non cambiano nulla.'),
+  h('button', { class: 'btn', type: 'button', onclick: chiudiAnteprima }, 'Torna alla scheda')) : null;
 
 /* ---------------- piccoli attrezzi ---------------- */
 const app = document.getElementById('app');
@@ -1008,12 +1060,12 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '66 dell\'11 dicembre';
+const VERSIONE = '67 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
   h('button', { class: 'esci-alto', type: 'button', onclick: async () => { await api.esci(); vistaAccesso(); } }, 'Esci'));
-const mostra = (...nodi) => { app.replaceChildren(...(loggato ? [esciInAlto()] : []), ...nodi.flat().filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
+const mostra = (...nodi) => { app.replaceChildren(...(loggato && !ANTEPRIMA ? [esciInAlto()] : []), ...[bandaAnteprima(), ...nodi.flat()].filter(Boolean), h('p', { class: 'versione' }, `Versione ${VERSIONE}`)); };
 // Scegli il PIN: la prossima volta si entra con email + PIN, senza aspettare il codice
 function vistaPin() {
   const uno = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, placeholder: '••••••' });
@@ -2105,7 +2157,9 @@ async function adminScheda(box, id, indietro) {
         x.restanti != null ? `${x.restanti} ${Number(x.restanti) === 1 ? 'lezione' : 'lezioni'} da recuperare` : null].filter(Boolean).join(' · '))))),
       h('p', { class: 'muted' }, `Dati di APPpalestre al ${data(righe[0].al_giorno)}. "Usate" comprende presenze e assenze non disdette.`));
   }).catch((e) => { console.error(e); schedaPal.remove(); });
-  box.replaceChildren(...[torna, h('h2', {}, `${p.cognome} ${p.nome}`), dati, schedaGruppi, schedaPakAdmin, schedaAbb, schedaPal, prop, schedaCert].filter(Boolean));
+  const guarda = h('button', { class: 'btn vuoto', type: 'button' }, 'Guarda la sua app');
+  guarda.addEventListener('click', async () => { guarda.disabled = true; try { await apriAnteprima(id); } catch (e) { errore(e); guarda.disabled = false; } });
+  box.replaceChildren(...[torna, h('h2', {}, `${p.cognome} ${p.nome}`), h('p', { class: 'muted' }, 'Vedi la sua app come la vede lui o lei, solo da guardare.'), guarda, dati, schedaGruppi, schedaPakAdmin, schedaAbb, schedaPal, prop, schedaCert].filter(Boolean));
 }
 
 async function certificatiInAttesa() {
@@ -2118,6 +2172,7 @@ async function adminIscritti(box) {
   const [persone, attesa] = await Promise.all([api.admin.iscritti(), certificatiInAttesa()]);
   const torna = () => adminIscritti(box).catch(errore);
   const apriScheda = (id) => adminScheda(box, id, torna).catch(errore);
+  if (schedaDaRiaprire) { const id = schedaDaRiaprire; schedaDaRiaprire = null; await adminScheda(box, id, torna); return; }
   let filtro = 'tutti', cerca = '';
   const lista = h('div', { class: 'lista' });
   const conta = h('p', { class: 'muted' });
