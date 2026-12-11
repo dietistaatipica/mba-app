@@ -1067,7 +1067,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '69 dell\'11 dicembre';
+const VERSIONE = '70 dell\'11 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 const esciInAlto = () => h('div', { class: 'barra-alto' }, h('button', { class: 'esci-alto', type: 'button', onclick: () => vistaPin() }, 'PIN'),
@@ -4503,7 +4503,7 @@ const giornoScadenza = (iso) => { const o = oggiIso(); if (!iso) return 'Senza s
 
 async function schedaCompiti(zona, { responsabile: capo = false, inCima = false } = {}) {
   let lista = [], squadra = [], filtro = 'mie', aperto = null, tema = '', responsabile = capo, giorno = oggiIso(), daTogliere = null, tutteVisibili = false,
-    vista = compitiVista, soloImportanti = false, aggiornamentiAperti = new Set();
+    vista = compitiVista, soloImportanti = false, aggiornamentiAperti = new Set(), persona = '';
   const spostaG = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); };
   const giornoDi = (ts) => ts ? new Date(ts).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' }) : null;
   const carica = async () => {
@@ -4545,11 +4545,26 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
       h('label', { class: 'spunta-riga' }, priv, h('span', { class: 'mz-spunta-testo' }, 'Solo per me: non lo vede nessun altro (es. impegni della Serie A)')),
       h('div', { class: 'mz-azioni' }, salva, h('button', { class: 'btn vuoto', type: 'button', onclick: () => { aperto = null; dipingi(); } }, 'Annulla')));
   };
+  // Io / Gli altri (anche una persona sola) / Tutti
+  const diChi = (c) => {
+    if (filtro === 'tutte') return true;
+    if (filtro !== 'squadra') return c.mio;
+    if (!persona) return !c.mio;
+    return c.assegnato_a === persona || (c.coinvolti || []).includes(persona);
+  };
+  const sceltaPersona = () => {
+    if (filtro !== 'squadra') return null;
+    const altri = squadra.filter((s) => s.attivo && !s.io).sort((a, b) => a.nome.localeCompare(b.nome, 'it'));
+    if (!altri.length) return null;
+    return h('div', { class: 'gettoni', role: 'group', 'aria-label': 'Quale persona' },
+      ...[['', 'Tutti gli altri'], ...altri.map((x) => [x.id, x.nome.split(' ')[0]])].map(([k, l]) =>
+        h('button', { type: 'button', class: 'gettone', 'aria-pressed': String(persona === k), onclick: () => { persona = k; aperto = null; tutteVisibili = false; dipingi(); } }, l)));
+  };
   // le cose da fare del giorno scelto: quelle di quel giorno + (oggi) quelle in ritardo e quelle senza data
   const delGiorno = () => {
     const o = oggiIso(), out = [];
     for (const c of lista) {
-      const chiOk = filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio;
+      const chiOk = diChi(c);
       if (!chiOk || (tema && c.etichetta !== tema)) continue;
       if (c.tipo === 'progetto' && !c.scade_il) continue;   // i progetti senza data stanno nella bacheca
       const fattoG = giornoDi(c.fatto_il);
@@ -4638,7 +4653,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
   };
   // Bacheca dei progetti (al posto di Trello): colonne Idee, Da fare, In corso, Fatto
   const bacheca = () => {
-    const passa = (c) => c.tipo === 'progetto' && (filtro === 'squadra' ? !c.mio : filtro === 'tutte' ? true : c.mio) && (!tema || c.etichetta === tema) && (!soloImportanti || c.importante);
+    const passa = (c) => c.tipo === 'progetto' && diChi(c) && (!tema || c.etichetta === tema) && (!soloImportanti || c.importante);
     const progetti = lista.filter(passa);
     const ord = (a, b) => (!!b.importante - !!a.importante) || String(a.scade_il || '9999').localeCompare(String(b.scade_il || '9999')) || a.titolo.localeCompare(b.titolo, 'it');
     return Object.entries(STATI_PROGETTO).map(([k, nome]) => {
@@ -4659,7 +4674,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     if (vista === 'progetti') {
       zona.replaceChildren(h('div', { class: 'mansioni' },
         h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'), cambiaVista,
-          voci ? scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Di chi') : null,
+          voci ? scelta(voci, filtro, (k) => { filtro = k; persona = ''; aperto = null; dipingi(); }, 'Di chi') : null, sceltaPersona(),
           temi.length > 1 ? h('select', { 'aria-label': 'Argomento', onchange: (e) => { tema = e.target.value; dipingi(); } }, h('option', { value: '' }, 'Tutti gli argomenti'), ...temi.map((t) => h('option', { value: t, selected: t === tema }, t))) : null,
           h('label', { class: 'spunta-riga' }, h('input', { type: 'checkbox', checked: soloImportanti, onchange: (e) => { soloImportanti = e.target.checked; dipingi(); } }), h('span', { class: 'mz-spunta-testo' }, 'Solo quelli ⭐ importanti')),
           h('p', { class: 'muted' }, 'I progetti grandi (come su Trello): li sposti da una colonna all\'altra, spunti la checklist e scrivi gli aggiornamenti. Le cose veloci restano in "Giorno per giorno".'),
@@ -4670,7 +4685,7 @@ async function schedaCompiti(zona, { responsabile: capo = false, inCima = false 
     }
     zona.replaceChildren(h('div', { class: 'mansioni' },
       h('section', { class: 'card' }, h('p', { class: 'hand' }, 'COSE DA FARE'), cambiaVista,
-        voci ? scelta(voci, filtro, (k) => { filtro = k; aperto = null; dipingi(); }, 'Di chi') : null,
+        voci ? scelta(voci, filtro, (k) => { filtro = k; persona = ''; aperto = null; dipingi(); }, 'Di chi') : null, sceltaPersona(),
         temi.length > 1 ? h('select', { 'aria-label': 'Argomento', onchange: (e) => { tema = e.target.value; dipingi(); } }, h('option', { value: '' }, 'Tutti gli argomenti'), ...temi.map((t) => h('option', { value: t, selected: t === tema }, t))) : null,
         h('div', { class: 'giorni mz-giorno' }, h('button', { class: 'btn vuoto piccolo', type: 'button', 'aria-label': 'Giorno prima', onclick: vai(-1) }, '‹'),
           h('div', { class: 'mz-quando' }, h('b', {}, nomeG.charAt(0).toUpperCase() + nomeG.slice(1)), h('span', { class: 'muted' }, giornoLungo(giorno)),
