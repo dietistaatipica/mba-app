@@ -78,6 +78,11 @@ Deno.serve(async (req) => {
       : db.rpc("pak_pagato_online", { iscritto: m.iscritto_id, come, riferimento: s.id, pagato });
     const { data: esito, error: errore } = await chiamata;
     if (errore) { console.error(errore); return new Response(`errore db: ${errore.message}`, { status: 500 }); }
+    // I buoni scalati dalla quota (es. il buono di benvenuto sul torneo) risultano usati.
+    if (m.buoni) {
+      const { error: e4 } = await db.rpc("buoni_usati", { quali: String(m.buoni).split(","), pagamento: s.id });
+      if (e4) console.error(e4);
+    }
     return new Response(String(esito ?? "ok"), { status: 200 });
   }
 

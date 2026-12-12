@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 88). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 89). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -75,6 +75,12 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - `miei_dati()` / `salva_miei_dati()`: codice fiscale, sesso, nascita, residenza (e codice fiscale del genitore se minorenne). Nell'app: scheda "I tuoi dati" nel Profilo, avviso in Corsi se mancano, e prima del pagamento della proposta dopo la prova.
 - `senza_livello()` / `assegna_livello()`: chi si allena senza livello; l'allenatore lo sceglie dalla sua area, il responsabile da Iscritti.
 - In "Nuovi" la scheda "Prova fatta, non ancora iscritti" prepara il sollecito WhatsApp (lo manda il responsabile).
+
+## Buono di benvenuto (SQL 48, 88)
+
+- Chi entra nell'app entro il 20/12/2026 riceve un buono da 5 € (crediti, codice `BENVENUTO`), uno a testa.
+- Si usa una volta: sul rinnovo pagato in app in unica soluzione (anche early bird) oppure sulla quota di un torneo pagata con la carta in app (`buoni_scalabili_evento`, solo il buono di benvenuto). Il webhook Stripe lo segna usato.
+- Torneo di Natale: ci si iscrive con il modulo Tally (che resta aperto) oppure dall'app; nell'app il pulsante non porta più a Tally, così si paga in app e scatta il buono.
 
 ## Prima di consegnare una modifica
 
