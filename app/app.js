@@ -1121,7 +1121,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '78 del 12 dicembre';
+const VERSIONE = '79 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1388,13 +1388,16 @@ function schedaPremi(dati, ricarica) {
     try { const x = await api.usaCodice(codice.value); toast(`Codice valido: ${String((x && x.premio) || 'premio').toLowerCase()} aggiunto ai tuoi premi.`); await ricarica(); } catch (e) { errore(e); usa.disabled = false; }
   } }, 'Usa il codice');
   const premi = dati.premi || [], amici = dati.codici_amico || [];
-  return h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CODICI E PREMI'),
+  const benv = (x) => x.tipo === 'buono_euro' && /Torneo di Natale/.test(x.descrizione || '');
+  return [h('section', { class: 'card' }, h('p', { class: 'hand' }, 'I TUOI PREMI'),
     premi.length ? h('div', { class: 'lista' }, ...premi.map((x) => h('div', { class: 'riga' },
       h('div', { class: 'row' }, h('b', {}, x.nome), x.scade_il ? h('span', { class: 'muted' }, `fino al ${giornoBreve(x.scade_il)}`) : null),
-      x.descrizione ? h('p', { class: 'muted' }, x.descrizione) : null, x.tipo === 'buono_euro' && /Torneo di Natale/.test(x.descrizione || '') ? null : h('p', { class: 'muted' }, COME_SI_USA[x.tipo] || ''), x.tipo === 'lezione_gratuita' ? sceltaLezione(x, ricarica) : null)))
+      benv(x) ? h('p', { class: 'muted' }, 'Regalo di benvenuto. Non serve nessun codice: si scala da solo quando paghi nell\'app il Torneo di Natale (con la carta) o il rinnovo early bird in un\'unica soluzione. Vale una volta.') : x.descrizione ? h('p', { class: 'muted' }, x.descrizione) : null, benv(x) ? null : h('p', { class: 'muted' }, COME_SI_USA[x.tipo] || ''), x.tipo === 'lezione_gratuita' ? sceltaLezione(x, ricarica) : null)))
       : h('p', { class: 'muted' }, 'Qui trovi i premi dei tornei e quello che ricevi con un codice.'),
-    ...amici.map((a) => h('p', {}, 'Il tuo codice da dare agli amici: ', h('b', {}, a.codice), ` (${a.premio.toLowerCase()} per loro${Number(a.usato) ? `, usato ${a.usato} ${Number(a.usato) === 1 ? 'volta' : 'volte'}` : ''}).`)),
-    campo('Hai un codice?', codice), usa);
+    ...amici.map((a) => h('p', {}, 'Il tuo codice da dare agli amici: ', h('b', {}, a.codice), ` (${a.premio.toLowerCase()} per loro${Number(a.usato) ? `, usato ${a.usato} ${Number(a.usato) === 1 ? 'volta' : 'volte'}` : ''}).`))),
+    h('section', { class: 'card' }, h('p', { class: 'hand' }, 'HAI UN CODICE PROMO?'),
+      h('p', { class: 'muted' }, 'Solo se la scuola o un evento ti ha dato un codice (per esempio un premio di un torneo). Per il buono da 5 € non serve.'),
+      campo('Codice promo', codice), usa)];
 }
 
 /* ---------------- tesseramento FIPAV ---------------- */
