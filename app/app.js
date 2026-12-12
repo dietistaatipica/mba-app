@@ -814,8 +814,10 @@ function apiDemo() {
     async nostriGiocatori(nomi) { return nomi.filter((n) => /Rossi|Conti/.test(n)); },
     async torneoLive() { return { fase: 'IN_PROGRESS', letto_il: new Date().toISOString(),
       squadre: [['Marco Rossi', 'Luca Conti'], ['Paolo Ferri', 'Dario Galli'], ['Ivan Greco', 'Ugo Marini'], ['Teo Neri', 'Elia Villa'], ['Sara Bianchi', 'Leo Serra']].map((g, i) => ({ n: i, giocatori: g, coppia: g.map((x) => x.split(' ')[1]).join('/'), punti: 900 - i * 120, ingresso: i < 4 ? 'MAIN_DRAW' : 'RESERVE' })),
-      turni: [{ n: 0, nome: 'Girone', girone: 'A', classifica: [0, 3] }, { n: 1, nome: 'Girone', girone: 'B', classifica: [1, 2] }, { n: 2, nome: 'Finale' }],
-      partite: [{ turno: 0, a: 0, b: 3, set: [[21, 17]], vince: 0, campo: '1' }, { turno: 1, a: 1, b: 2, set: [[19, 21]], vince: 1, campo: '2' }, { turno: 2, a: 'Vincente girone A', b: 'Vincente girone B', ora: '16:30', campo: '1' }] }; },
+      turni: [{ n: 0, nome: 'Girone', girone: 'A', classifica: [0, 3] }, { n: 1, nome: 'Girone', girone: 'B', classifica: [2, 1] }, { n: 2, nome: 'Semifinali' }, { n: 3, nome: 'Finali' }],
+      partite: [{ turno: 0, numero: 1, a: 0, b: 3, set: [[21, 17]], vince: 0, ora: '09:00', campo: '1' }, { turno: 1, numero: 2, a: 1, b: 2, set: [[19, 21]], vince: 1, ora: '09:00', campo: '2' },
+        { turno: 2, numero: 3, a: 0, b: 1, set: [], vince: null, ora: '10:30', campo: '1', in_campo: true }, { turno: 2, numero: 4, a: 2, b: 3, set: [], vince: null, ora: '10:30', campo: '2' },
+        { turno: 3, numero: 5, a: 'Perdente gara 3', b: 'Perdente gara 4', set: [], vince: null, ora: '12:00', campo: '2' }, { turno: 3, numero: 6, a: 'Vincente gara 3', b: 'Vincente gara 4', set: [], vince: null, ora: '12:00', campo: '1' }] }; },
     async pushChiave() { return 'demo'; },
     async torneiRisultati() { return [{ id: 'e1', nome: demoTorneo.evento.nome, inizia: demoTorneo.evento.inizia, vincitori: null }, { id: 'vecchio', nome: 'Torneo di Halloween', inizia: new Date(Date.now() - 30 * 864e5).toISOString(), vincitori: 'Conti L. / Riva C.' }]; },
     async torneo() { return JSON.parse(JSON.stringify(demoTorneo)); },
@@ -4304,6 +4306,8 @@ function vistaLiveTorneo(ente, codice) {
   const zona = h('div', { class: 'risultati-torneo' }, h('p', { class: 'muted' }, 'Carico lista d\'ingresso e tabellone…'));
   let timer = null;
   let nostri = new Set();
+  let seguita = null;
+  try { const v = localStorage.getItem(`mba-live:${ente}:${codice}`); if (v) seguita = Number(v); } catch (e) { /* niente */ }
   const disegna = (d) => {
     const aperti = new Set([...zona.querySelectorAll('details[open] > summary')].map((x) => x.textContent.split(' · ')[0].split(' (')[0]));
     const sq = d.squadre || [];
@@ -4326,12 +4330,51 @@ function vistaLiveTorneo(ente, codice) {
     // gironi e turni, con le loro partite
     const partitePer = {};
     (d.partite || []).forEach((p) => { (partitePer[p.turno] = partitePer[p.turno] || []).push(p); });
+    const tutte = d.partite || [];
+    const giorni = new Set(tutte.map((p) => p.data).filter(Boolean));
+    const quando = (p) => [p.numero != null ? `Gara ${p.numero}` : null, giorni.size > 1 && p.data ? giornoBreve(p.data) : null, p.ora ? `ore ${p.ora}` : null, p.campo ? `campo ${p.campo}` : null].filter(Boolean).join(' · ');
     const riga = (p) => {
       const set = (p.set || []).map(([x, y]) => `${x}-${y}`).join(' ');
-      return h('div', { class: 'partita' }, h('span', { class: p.vince === 0 ? 'vince' : null }, chi(p.a)), h('span', { class: 'muted' }, ' vs '), h('span', { class: p.vince === 1 ? 'vince' : null }, chi(p.b)),
+      return h('div', { class: 'partita' + (seguita != null && (p.a === seguita || p.b === seguita) ? ' seguita-riga' : '') }, p.numero != null ? h('span', { class: 'muted' }, `G${p.numero} `) : null,
+        h('span', { class: p.vince === 0 ? 'vince' : null }, chi(p.a)), h('span', { class: 'muted' }, ' vs '), h('span', { class: p.vince === 1 ? 'vince' : null }, chi(p.b)),
         p.in_campo ? h('span', { class: 'allerta' }, ' 🔴 in campo') : null,
-        set ? h('span', { class: 'set' }, ` ${set}`) : h('span', { class: 'muted' }, [p.ora ? ` ore ${p.ora}` : '', p.campo ? ` · campo ${p.campo}` : ''].join('') || ' da giocare'));
+        set ? h('span', { class: 'set' }, ` ${set}`) : h('span', { class: 'muted' }, [giorni.size > 1 && p.data ? ` ${giornoBreve(p.data)}` : '', p.ora ? ` ore ${p.ora}` : '', p.campo ? ` · campo ${p.campo}` : ''].join('') || ' da giocare'));
     };
+    // ordine di gioco e collegamenti "Vincente gara 12" / "Perdente gara 12"
+    const chiaveOrdine = (p) => `${p.data || '9999-99-99'} ${p.ora || '99:99'} ${String(p.numero ?? 99999).padStart(6, '0')}`;
+    const daGiocare = tutte.filter((p) => !(p.set && p.set.length) && p.vince == null && p.a !== 'Bye' && p.b !== 'Bye').sort((x, y) => (y.in_campo - x.in_campo) || chiaveOrdine(x).localeCompare(chiaveOrdine(y)));
+    const dopo = (p, vinto) => p.numero == null ? null : tutte.find((q) => [q.a, q.b].some((z) => typeof z === 'string' && new RegExp(`^(${vinto ? 'vinc|w' : 'perd|l|p'})\\D*${p.numero}$`, 'i').test(z.trim())));
+    const nomeSq = (n) => { const q = sq[n]; return q ? (q.coppia || q.giocatori.join(' / ')) : '?'; };
+    const testoChi = (x) => typeof x === 'number' ? nomeSq(x) : (x || 'da definire');
+    const pannello = (n) => {
+      const mie = tutte.filter((p) => p.a === n || p.b === n);
+      const fatte = mie.filter((p) => p.vince != null);
+      const prossima = daGiocare.find((p) => p.a === n || p.b === n);
+      const righe = [];
+      for (const t of (d.turni || [])) if (t.girone && t.classifica && t.classifica.includes(n)) righe.push(h('p', {}, `Girone ${t.girone}: `, h('b', {}, `${t.classifica.indexOf(n) + 1}° posto`)));
+      fatte.forEach((p) => { const vinta = (p.a === n) === (p.vince === 0); righe.push(h('p', {}, h('span', { class: vinta ? 'ok' : 'muted' }, vinta ? '✓ Vinta ' : '✗ Persa '), `contro ${testoChi(p.a === n ? p.b : p.a)} `, h('span', { class: 'muted' }, (p.set || []).map(([x, y]) => p.a === n ? `${x}-${y}` : `${y}-${x}`).join(' ')))); });
+      if (prossima) {
+        righe.push(h('div', { class: 'prossima-partita' }, h('p', { class: 'hand' }, prossima.in_campo ? '🔴 IN CAMPO ORA' : 'PROSSIMA PARTITA'), h('p', {}, h('b', {}, `contro ${testoChi(prossima.a === n ? prossima.b : prossima.a)}`)), quando(prossima) ? h('p', { class: 'muted' }, quando(prossima)) : null));
+        const v = dopo(prossima, true), l = dopo(prossima, false);
+        const cosa = (q, lato) => q ? `Gara ${q.numero}${q.ora ? ' · ore ' + q.ora : ''}${q.campo ? ' · campo ' + q.campo : ''} contro ${testoChi(q.a === lato ? q.b : q.a)}` : null;
+        const lv = v && ([v.a, v.b].find((z) => typeof z === 'string' && /^(vinc|w)/i.test(z.trim()) && z.includes(String(prossima.numero))));
+        const ll = l && ([l.a, l.b].find((z) => typeof z === 'string' && /^(perd|l|p)/i.test(z.trim()) && z.includes(String(prossima.numero))));
+        if (v || l) righe.push(h('div', { class: 'se-vince' }, v ? h('p', {}, h('span', { class: 'ok' }, 'Se vince: '), cosa(v, lv)) : null, l ? h('p', {}, h('span', { class: 'muted' }, 'Se perde: '), cosa(l, ll)) : null));
+      } else righe.push(h('p', { class: 'muted' }, fatte.length ? 'Nessun\'altra partita in programma per ora.' : 'Partite non ancora pubblicate.'));
+      return righe;
+    };
+    // le nostre coppie e la coppia seguita
+    const nostreSq = sq.filter((q) => q.giocatori.some((g) => nostri.has(g))).map((q) => q.n);
+    if (nostreSq.length && tutte.length) pezzi.push(h('details', { class: 'fase', open: true }, h('summary', {}, `Le coppie di MBA (${nostreSq.length})`),
+      ...nostreSq.map((n) => h('div', { class: 'coppia-nostra' }, h('p', { class: 'hand' }, nomeSq(n).toUpperCase()), ...pannello(n)))));
+    if (sq.length && tutte.length) {
+      const sel = h('select', { 'aria-label': 'Coppia da seguire' }, h('option', { value: '' }, 'Scegli una coppia'), ...sq.map((q) => q.n).sort((x, y) => nomeSq(x).localeCompare(nomeSq(y))).map((n) => h('option', { value: String(n), selected: n === seguita ? true : null }, nomeSq(n))));
+      sel.addEventListener('change', () => { seguita = sel.value === '' ? null : Number(sel.value); try { localStorage.setItem(`mba-live:${ente}:${codice}`, sel.value); } catch (e) { /* niente */ } disegna(d); });
+      pezzi.push(h('details', { class: 'fase', open: seguita != null ? true : null }, h('summary', {}, 'Segui una coppia'), sel, ...(seguita != null && sq[seguita] ? pannello(seguita) : [])));
+    }
+    if (daGiocare.length) pezzi.push(h('details', { class: 'fase', open: true }, h('summary', {}, 'A seguire'),
+      ...daGiocare.slice(0, 8).map((p) => h('div', { class: 'partita' + (seguita != null && (p.a === seguita || p.b === seguita) ? ' seguita-riga' : '') }, h('p', { class: 'muted piccolo' }, [quando(p), (d.turni || []).find((t) => t.n === p.turno) ? (((x) => x.nome + (x.girone ? ' ' + x.girone : ''))((d.turni || []).find((t) => t.n === p.turno))) : null].filter(Boolean).join(' · ')),
+        h('p', {}, chi(p.a), h('span', { class: 'muted' }, ' vs '), chi(p.b), p.in_campo ? h('span', { class: 'allerta' }, ' 🔴 in campo') : null)))));
     (d.turni || []).forEach((t) => {
       const lista = partitePer[t.n] || [];
       if (!lista.length && !(t.classifica && t.classifica.length)) return;
