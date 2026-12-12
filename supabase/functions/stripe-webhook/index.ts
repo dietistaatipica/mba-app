@@ -71,7 +71,9 @@ Deno.serve(async (req) => {
     // Si registra solo a pagamento riuscito. Il lavoro lo fa il database, che non registra due volte lo stesso pagamento.
     const riuscito = (evento.type === "checkout.session.completed" && s.payment_status === "paid") || evento.type === "checkout.session.async_payment_succeeded";
     if (!riuscito) return new Response("in attesa del pagamento", { status: 200 });
-    const pagato = s.amount_total != null ? Number(s.amount_total) / 100 : Number(m.prezzo);
+    const pagatoCarta = s.amount_total != null ? Number(s.amount_total) / 100 : Number(m.prezzo);
+    // Nella nuova iscrizione il database confronta il prezzo della proposta: si somma il buono scalato.
+    const pagato = m.tipo === "proposta" ? Math.round((pagatoCarta + Number(m.buono_sconto || 0)) * 100) / 100 : pagatoCarta;
     const come = m.metodo === "sepa" ? "sepa" : "carta";
     const chiamata = m.tipo === "proposta" ? db.rpc(m.a_rate === "si" ? "acquisto_online_rate" : "acquisto_online", { proposta: m.proposta_id, come, riferimento: s.id, pagato })
       : m.tipo === "evento" ? db.rpc("evento_pagato_online", { evento: m.evento_id, iscritto: m.iscritto_id, come, riferimento: s.id, pagato })
