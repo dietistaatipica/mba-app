@@ -584,3 +584,4 @@ body.con-menu-basso.tastiera .menu-casa{display:none}
 .giorni-app .colonna{display:block;width:100%;max-width:26px;background:var(--azzurro);border-radius:6px 6px 0 0}
 .partita.seguita-riga{background:rgba(254,241,140,.45);border-radius:8px;padding:2px 4px}
 .coppia-nostra{padding:8px 0;border-top:1px dashed var(--bordo)}
+.card.mutiners{border:2px solid var(--azzurro)}
