@@ -228,6 +228,7 @@ function apiVera() {
     async dirette() { return ok(await sb.rpc('dirette')); },
     async social() { if (!this._social) this._social = sb.rpc('social').then(ok).catch(() => ({})); return this._social; },
     async nostriGiocatori(nomi) { if (!nomi.length) return []; return ok(await sb.rpc('nostri_giocatori', { nomi })) || []; },
+    async mutinersInGara() { return ok(await sb.rpc('mutiners_in_gara')); },
     async torneoLive(ente, codice) { const { data, error } = await sb.functions.invoke('torneo-live', { body: { ente, codice } });
       if (error) { let m = null; try { m = (await error.context.json()).errore; } catch (_e) { /* niente */ } throw new Error(m || 'Dati in tempo reale non disponibili adesso.'); } return data; },
     async pushChiave() { const { data, error } = await sb.functions.invoke('manda-push', { body: { azione: 'chiave' } });
@@ -813,6 +814,9 @@ function apiDemo() {
     async social() { return { instagram: 'https://www.instagram.com/mutinabeachacademy/', youtube: 'https://www.youtube.com/@mutinabeachacademy' }; },
     async dirette() { return { canale: 'https://www.youtube.com/@mutinabeachacademy', dirette: [{ id: 'e1', nome: 'Torneo Misto 2x2 di Natale', inizia: new Date(Date.now() - 3600e3).toISOString(), url: 'https://www.youtube.com/live/abcdefghijk' }] }; },
     async nostriGiocatori(nomi) { return nomi.filter((n) => /Rossi|Conti/.test(n)); },
+    async mutinersInGara() { const g = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE'); return { controllati: 41, da_controllare: 44, letto_il: new Date().toISOString(),
+      tornei: [{ ente: 'aibvc', codice: 'x', nome: 'Winter Tour tappa 3', tipologia: 'Silver', genere: 'M', dal: g(0), citta: 'Bologna', provincia: 'BO', coppie: [{ coppia: 'Rossi/Conti', giocatori: ['Marco Rossi', 'Luca Conti'], nostri: ['Marco Rossi', 'Luca Conti'] }], dalla_scuola: [] },
+        { ente: 'fipav', codice: '2026/BVLM12345', nome: 'Campionato Italiano per società Silver', genere: 'F', dal: g(8), citta: 'Modena', sede: 'Mutina Beach', coppie: [], dalla_scuola: [{ nome: 'Sara Bianchi', compagno: 'Giulia Neri' }] }] }; },
     async torneoLive() { return { fase: 'IN_PROGRESS', letto_il: new Date().toISOString(),
       squadre: [['Marco Rossi', 'Luca Conti'], ['Paolo Ferri', 'Dario Galli'], ['Ivan Greco', 'Ugo Marini'], ['Teo Neri', 'Elia Villa'], ['Sara Bianchi', 'Leo Serra']].map((g, i) => ({ n: i, giocatori: g, coppia: g.map((x) => x.split(' ')[1]).join('/'), punti: 900 - i * 120, ingresso: i < 4 ? 'MAIN_DRAW' : 'RESERVE' })),
       turni: [{ n: 0, nome: 'Girone', girone: 'A', classifica: [0, 3] }, { n: 1, nome: 'Girone', girone: 'B', classifica: [2, 1] }, { n: 2, nome: 'Semifinali' }, { n: 3, nome: 'Finali' }],
@@ -1132,7 +1136,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '82 del 12 dicembre';
+const VERSIONE = '83 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1361,7 +1365,7 @@ const COME_SI_USA = { lezione_gratuita: 'La scegli tu, tra le lezioni del tuo li
 const testoAmico = (k) => `Vieni a giocare a beach volley con me a Mutina Beach Academy! 🏐 Iscriviti dall'app app.mutinabeachacademy.it e scrivi il mio codice amico ${k}: quando compri il corso hai una lezione in più in omaggio.`;
 function schedaEventiPubblici(lista, haScheda) {
   if (!lista || !lista.length) return null;
-  return h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TORNEI E CAMP MBA'), h('div', { class: 'lista' }, ...lista.map((e) => h('div', { class: 'riga' },
+  return h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TORNEI INTERNI E CAMP'), h('div', { class: 'lista' }, ...lista.map((e) => h('div', { class: 'riga' },
     h('div', { class: 'row' }, h('b', {}, e.nome), e.quota != null ? h('span', { class: 'muted' }, `${euro(e.quota)}${e.tipo === 'torneo' ? ' a testa' : ''}`) : null),
     h('p', { class: 'muted' }, [giornoLungo(String(e.inizia).slice(0, 10)), new Date(e.inizia).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }), SEDI[e.sede_id]].filter(Boolean).join(' · ')),
     e.descrizione ? h('p', {}, e.descrizione) : null,
@@ -1563,7 +1567,7 @@ async function vistaCasa(daIscritto = false) {
       tornei: [schedaDiretta(), ...schedeEventi(eventi, io, ricarica),
         evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
           h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
-        schedaRisultati(false, io && io.cognome), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
+        schedaMutiners(), schedaRisultati(false, io && io.cognome), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
       community: [schedaBacheca(false), schedaSocial(), schedaPremi(premi, ricarica), schedaPortaAmico(amicoK)],
       profilo: [schedaMieiDati(), schedaMiaFoto(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Nome'), h('b', {}, `${io.nome} ${io.cognome}`)),
@@ -2779,7 +2783,7 @@ async function vistaCoach(nome, haScheda, daResponsabile = false) {
     avviso(), daResponsabile ? h('button', { class: 'link indietro', type: 'button', onclick: () => vistaAdmin('oggi', haScheda).catch(errore) }, '‹ Torna all’area responsabile') : null,
     daResponsabile && !nome ? h('p', { class: 'muted' }, 'Stai guardando l’area degli allenatori da responsabile: vedi le lezioni di tutti i gruppi. Gli allenatori vedono solo le loro.') : null, h('div', { class: 'colonne-pc' },
       h('div', { class: 'col-princ' }, manca, schedaChiusure(), schedaSenzaLivello({ soloMiei: true }), sost, box, comp),
-      h('div', { class: 'col-lato' }, schedaDiretta(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche())),
+      h('div', { class: 'col-lato' }, schedaDiretta(), schedaMutiners(), schedaRisultati(true), schedaSocial(), schedaCalendario(false), schedaBacheca(false), schedaNotifiche())),
     haScheda ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa(true) }, 'Vai alla mia area iscritto') : null);
   document.body.classList.add('area-largo');
   const mio = !daResponsabile || nome;
@@ -3418,7 +3422,7 @@ async function adminEventi(box, aperto) {
   box.replaceChildren(...[h('button', { class: 'btn vuoto', type: 'button', onclick: () => ricarica('nuovo') }, 'Nuovo torneo o camp'), schedaCanaleYoutube(), schedaAtletiMba(),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IN PROGRAMMA'), futuri.length ? h('div', { class: 'lista' }, ...futuri.map(voce)) : h('p', { class: 'muted' }, 'Nessun evento in programma. Creane uno: gli iscritti lo vedono nella loro pagina e si iscrivono da lì.')),
     passati.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PASSATI'), h('div', { class: 'lista' }, ...passati.slice(0, 10).map(voce))) : null,
-    schedaCalendario(true),
+    schedaMutiners(), schedaCalendario(true),
     h('p', { class: 'muted' }, 'Gironi, tabellone e risultati: apri un torneo e tocca "Gironi, tabellone e risultati".')].filter(Boolean));
 }
 
@@ -3931,7 +3935,7 @@ function schedaRisultati(gestisce, mio = '') {
       catch (e) { errore(e); elenco(); }
     };
     elenco();
-    zona.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TORNEI: GIRONI E RISULTATI'), corpo));
+    zona.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TORNEI INTERNI: GIRONI E RISULTATI'), corpo));
   })();
   return zona;
 }
@@ -4577,7 +4581,7 @@ function schedaCercaSocio() {
         h('button', { class: 'link', type: 'button', onclick: apriModulo }, 'Modifica'))]
       : [io.minorenne ? h('p', { class: 'muted' }, 'Per chi ha meno di 18 anni il socio lo cerca la segreteria: scrivici.') : h('button', { class: 'btn', type: 'button', onclick: apriModulo }, 'Cerco socio: pubblica la tua ricerca')];
     zona.replaceChildren(h('p', { class: 'hand' }, 'CERCO SOCIO'),
-      h('p', { class: 'muted' }, 'Il punto di ritrovo per chi cerca compagno di torneo: FIPAV, AIBVC e tornei della scuola. Scegli il tuo livello, guarda foto e piazzamenti degli altri, scrivetevi su WhatsApp.'),
+      h('p', { class: 'muted' }, 'Il punto di ritrovo per chi cerca compagno di torneo: FIPAV, AIBVC e tornei interni. Scegli il tuo livello, guarda foto e piazzamenti degli altri, scrivetevi su WhatsApp.'),
       ...mia, zonaModulo,
       h('p', { class: 'hand', style: 'margin-top:18px' }, 'CHI CERCA SOCIO'),
       scelta({ tutti: 'Tutti', ...CATEGORIE_SOCIO }, filtroGenere, (k) => { filtroGenere = k; dipingi(); }, 'Categoria'), selLiv, conto, lista,
@@ -4624,6 +4628,34 @@ function schedaNotifiche() {
 // Calendario dei tornei FIPAV e AIBVC: l'app lo legge ogni giorno dai due siti ufficiali.
 const ENTI = { fipav: 'FIPAV', aibvc: 'AIBVC' }, GENERI = { M: 'Maschile', F: 'Femminile', X: 'Misto' };
 const RICHIEDIBILE = (x) => x && x.ente === 'fipav' && /^Campionato Italiano per societ/i.test(x.tipologia || '');
+// Mutiners in gara: i tornei FIPAV e AIBVC di oggi e dei prossimi 14 giorni dove gioca qualcuno di MBA (SQL 95).
+function schedaMutiners() {
+  const corpo = h('div', { class: 'lista' }, h('p', { class: 'muted' }, 'Cerco i Mutiners nei tornei…'));
+  const box = h('section', { class: 'card mutiners' }, h('p', { class: 'hand' }, '🏐 MUTINERS IN GARA'), h('p', { class: 'muted' }, 'Tornei FIPAV e AIBVC di oggi e dei prossimi 14 giorni con iscritti di MBA.'), corpo);
+  const oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  const domani = new Date(Date.now() + 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
+  const nota = (d) => h('p', { class: 'muted piccolo' }, `Controllati ${d.controllati || 0} tornei su ${d.da_controllare || 0}${d.letto_il ? ` · aggiornato alle ${oraTorneo(d.letto_il)}` : ''}. I nomi compaiono quando l'ente pubblica la lista d'ingresso (la FIPAV di solito insieme al tabellone).`);
+  const riga = (x) => {
+    const inCorso = x.dal <= oggi && (x.al || x.dal) >= oggi;
+    const quando = inCorso ? '🔴 In corso' : x.dal === domani ? 'Domani' : x.al && x.al !== x.dal ? `${giornoBreve(x.dal)} – ${giornoBreve(x.al)}` : giornoLungo(x.dal);
+    const dentro = h('div', {});
+    const segui = h('button', { class: inCorso ? 'btn piccolo' : 'btn vuoto piccolo', type: 'button', onclick: () => {
+      if (dentro.childNodes.length) { dentro.replaceChildren(); segui.textContent = inCorso ? 'Segui in tempo reale' : 'Vedi lista e tabellone'; return; }
+      dentro.replaceChildren(vistaLiveTorneo(x.ente, x.codice)); segui.textContent = 'Chiudi'; } }, inCorso ? 'Segui in tempo reale' : 'Vedi lista e tabellone');
+    const nomi = (c) => h('p', {}, ...c.giocatori.flatMap((g, i) => [i ? ' e ' : null, (c.nostri || []).includes(g) ? h('b', { class: 'nostro' }, g) : g]));
+    return h('div', { class: 'riga' }, h('div', { class: 'row' }, h('b', {}, quando), h('span', { class: 'targa mini' }, `${ENTI[x.ente] || x.ente}${x.genere && GENERI[x.genere] ? ' · ' + GENERI[x.genere] : ''}`)),
+      h('p', {}, x.nome), h('p', { class: 'muted' }, [x.ente === 'aibvc' ? x.tipologia : x.sede, x.citta, x.provincia && x.provincia !== x.citta ? `(${x.provincia})` : null].filter(Boolean).join(' · ')),
+      ...(x.coppie || []).map(nomi),
+      ...(x.dalla_scuola || []).filter((r) => !(x.coppie || []).some((c) => (c.nostri || []).some((g) => g.toLowerCase() === r.nome.toLowerCase()))).map((r) => h('p', {}, h('b', { class: 'nostro' }, r.nome), r.compagno ? ` e ${r.compagno}` : '', h('span', { class: 'muted' }, ' · iscritto dalla scuola'))),
+      segui, dentro);
+  };
+  api.mutinersInGara().then((d) => {
+    const t = (d && d.tornei) || [];
+    corpo.replaceChildren(...(t.length ? t.map(riga) : [h('p', {}, 'Nei prossimi 14 giorni nessun Mutiner nelle liste già pubblicate.')]), nota(d || {}));
+  }).catch((e) => { console.error(e); box.remove(); });
+  return box;
+}
+
 function schedaCalendario(daResponsabile, possoChiedere = false) {
   const corpo = h('div', {});
   const apri = h('button', { class: 'btn vuoto', type: 'button' }, 'Vedi i tornei');

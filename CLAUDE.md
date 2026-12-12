@@ -17,7 +17,7 @@ netlify.toml          Netlify pubblica la cartella app/
 - `app/app.js` contiene tutto: l'helper `h()` per creare gli elementi, l'oggetto `api` con due versioni (`apiVera()` su Supabase e `apiDemo()` con dati finti) e le viste (`vistaAdmin`, `vistaCoach`, `vistaCasa`, `schedaCompiti`, …).
 - **Modalità demo:** se in `config.js` url e anonKey sono vuoti, l'app gira con dati finti. Ogni funzione nuova va aggiunta **sia** in `apiVera()` **sia** in `apiDemo()`, così la demo continua a funzionare.
 - **Versione:** a ogni modifica dell'app aumenta `VERSIONE` in `app.js` (es. `'55 del 7 dicembre'`) e il numero `?v=` in `index.html` (tutte le occorrenze), altrimenti i telefoni tengono la versione vecchia.
-- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 95). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
+- Il database si modifica **solo con un nuovo file SQL** in `supabase/sql/`, con il numero successivo (il prossimo è il 96). Il file deve potersi rieseguire senza danni (`create or replace`, `if not exists`, `on conflict`). Le funzioni chiamate dall'app sono `security definer` e controllano il ruolo con `ruolo_corrente()` (`admin`, `coach`, `iscritto`); `e_segreteria()` = responsabile senza compensi.
 
 ## Come si pubblica una modifica
 
@@ -63,6 +63,7 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - `compiti` (SQL 61, 62): cose da fare con scadenza, persona principale (`assegnato_a`) e `coinvolti`, argomento (`etichetta`), ripetizione, compiti privati. Le schede Trello sono state importate con chiave `trello:…`.
 - `oggi_tocca_a_te()` raccoglie tutto quello che aspetta il responsabile; `giro_del_mattino()` parte alle 6:30 UTC (pg_cron `mba-mattino`) e manda le email.
 - `ingressi_app()` (SQL 93): quanti iscritti con abbonamento attivo sono entrati nell'app, giorno per giorno; riquadro in "Oggi" e in "Solleciti".
+- Mutiners in gara (SQL 95, funzione `cerca-mutiners`, pg_cron `mba-mutiners` ogni 15 minuti): legge le liste d'ingresso FIPAV/AIBVC dei prossimi 14 giorni in `tornei_liste`; `mutiners_in_gara()` usa `nostri_giocatori()` per dire chi è di MBA. Riquadro in cima a Tornei, nell'area allenatori e in Eventi. I nostri tornei nell'app si chiamano "tornei interni".
 - `collaboratori` = la squadra (allenatori + altri), gestita dalla sezione "Squadra".
 - Richieste tornei FIPAV (SQL 69): gli iscritti chiedono dal calendario l'iscrizione alle tappe del "Campionato Italiano per società" (solo quelle: `torneo_richiedibile()`); il responsabile le vede raggruppate per torneo nella sezione FIPAV (`richieste_tornei_elenco()`, `gestisci_richiesta_torneo()`).
 - Feedback sulle prove (SQL 72): sotto chi fa la prova gratuita l'allenatore scrive un commento (`commenta_prova`) che vede solo il responsabile, nella sezione Nuovi (`commenti_prove`). La tabella `commenti_prova` non è leggibile dagli iscritti.
