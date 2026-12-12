@@ -133,6 +133,14 @@ function apiVera() {
       if (su.error) throw su.error;
       ok(await sb.rpc('proposta_ricevuta', { percorso }));
     },
+    async avvisoEvidenza() {
+      const t = Object.fromEntries((ok(await sb.from('testi').select('chiave,valore').like('chiave', 'avviso_%')) || []).map((x) => [x.chiave, x.valore]));
+      return t.avviso_titolo ? { titolo: t.avviso_titolo, testo: t.avviso_testo || '', fino_al: t.avviso_fino_al || null } : null;
+    },
+    async salvaAvvisoEvidenza(a) {
+      if (!a) { ok(await sb.from('testi').delete().in('chiave', ['avviso_titolo', 'avviso_testo', 'avviso_fino_al'])); return; }
+      ok(await sb.from('testi').upsert([{ chiave: 'avviso_titolo', valore: a.titolo }, { chiave: 'avviso_testo', valore: a.testo || '' }, { chiave: 'avviso_fino_al', valore: a.fino_al || '' }], { onConflict: 'chiave' }));
+    },
     async evento() {
       const t = Object.fromEntries(ok(await sb.from('testi').select('chiave,valore').like('chiave', 'evento_%')).map((x) => [x.chiave, x.valore]));
       return /^https:\/\//.test(t.evento_link || '') && t.evento_titolo ? { titolo: t.evento_titolo, testo: t.evento_testo || '', link: t.evento_link } : null;
@@ -476,6 +484,7 @@ function apiDemo() {
     { id: 'k4', nome: 'Virginia', email: null, cosa_fa: 'Tornei, eventi e community', allenatore: false, attivo: true, in_app: false, segreteria: false },
     { id: 'k5', nome: 'Max', email: 'max@esempio.it', cosa_fa: 'Allenatore', allenatore: true, attivo: true, in_app: true, segreteria: false, permessi: [] }];
   const gg = (n) => dataISO(new Date(Date.now() + n * 864e5));
+  let demoAvviso = { titolo: 'Domani a Mutina c\'è la Serie A', testo: 'Dalle 9:30 a Mutina Beach. Vieni a fare il tifo!', fino_al: new Date(Date.now() + 864e5).toISOString() };
   const demoDati = { codice_fiscale: '', sesso: null, nato_il: '1995-01-01', luogo_nascita: '', via: '', civico: '', cap: '', comune: '', provincia: '', minorenne: false };
   const demoMiaFoto = { percorso: null, iscritto: true, squadra: false, minorenne: false, genitore_ok: false, nome: 'Giulia', cognome: 'Bertolani' };
   const demoAggiornamenti = [{ id: 'u1', compito_id: 't1', testo: 'Chiesto il preventivo a due fornitori', autore: 'Davis', creato_il: new Date(Date.now() - 864e5).toISOString(), mio: true }];
@@ -659,6 +668,8 @@ function apiDemo() {
     async ciSono(gruppo, giorno) { if (demoRecuperi.some((r) => r.di === giorno)) throw new Error('Hai già prenotato il recupero di questa lezione: annulla prima quello'); demoAvvisi.delete(giorno); },
     async prenotaRecupero(gruppo) { const di = [...demoAvvisi].find((g) => !demoRecuperi.some((r) => r.di === g)); if (!di) throw new Error('Non hai recuperi da usare'); demoRecuperi.push({ gruppo, di }); },
     async annullaRecupero(gruppo) { const k = demoRecuperi.findIndex((r) => r.gruppo === gruppo); if (k >= 0) demoRecuperi.splice(k, 1); },
+    async avvisoEvidenza() { return demoAvviso; },
+    async salvaAvvisoEvidenza(a) { demoAvviso = a ? { ...a } : null; },
     async evento() { return { titolo: 'Torneo Misto 2x2 di Natale', testo: 'Domenica 20 dicembre, dalle 9:00 alle 19:00, a Mutina Beach. 25 € a giocatore, pacco gara incluso.', link: 'https://example.com/' }; },
     async mioCoach() { return ruolo === 'iscritto' ? null : { id: 'c1', nome: 'Davis' }; },
     async lezioni(giorno, tutti) {
@@ -1110,7 +1121,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '76 del 12 dicembre';
+const VERSIONE = '77 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1679,7 +1690,7 @@ function schedaProposta(io, prop, ricarica) {
 // Quello che vede anche chi non e' ancora iscritto: tornei MBA, risultati, calendario FIPAV/AIBVC, cerco socio.
 async function pubblicheNuovo(io) {
   const ev = await api.eventiPubblici().catch((e) => { console.error(e); return []; });
-  return [schedaDiretta(), h('p', { class: 'hand', style: 'margin:22px 4px 0' }, 'INTANTO, NELL\'APP'), schedaEventiPubblici(ev, false), schedaRisultati(false), schedaCalendario(false), schedaCercaSocio(), schedaSocial()];
+  return [schedaAvvisoEvidenza(), schedaDiretta(), h('p', { class: 'hand', style: 'margin:22px 4px 0' }, 'INTANTO, NELL\'APP'), schedaEventiPubblici(ev, false), schedaRisultati(false), schedaCalendario(false), schedaCercaSocio(), schedaSocial()];
 }
 async function vistaNuovo(io, prop, daIscritto) {
   const sess = await api.sessione(); const email = sess && sess.user ? sess.user.email : '';
@@ -2555,8 +2566,21 @@ function schedaLezione(g, giorno, scrivibile, dopo) {
 }
 
 // Scuola chiusa nei prossimi 14 giorni: un riquadro ben visibile in cima, per iscritti, allenatori e responsabile.
+// Avviso in evidenza (es. "domani c'è la Serie A"): lo scrive il responsabile in Promo, si vede in cima a tutte le aree fino alla scadenza.
+function schedaAvvisoEvidenza() {
+  const box = h('div', {});
+  api.avvisoEvidenza().then((a) => {
+    if (!a || !a.titolo) return;
+    if (a.fino_al && new Date(a.fino_al) < new Date()) return;
+    box.replaceChildren(h('section', { class: 'card avviso-evidenza', role: 'status' }, h('p', { class: 'hand' }, `📣 ${a.titolo}`),
+      ...String(a.testo || '').split(/\n+/).filter(Boolean).map((r) => h('p', {}, r))));
+  }).catch((e) => console.error(e));
+  return box;
+}
+
 function schedaChiusure() {
   const box = h('div', {});
+  box.append(schedaAvvisoEvidenza());
   api.prossimeChiusure().then((lista) => {
     if (!lista || !lista.length) return;
     const periodi = [];
@@ -2569,7 +2593,7 @@ function schedaChiusure() {
     const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
     const quando = (p) => p.dal === p.al ? maiuscola(giornoLungo(p.dal)) : sposta(p.dal, 1) === p.al ? `${maiuscola(giornoLungo(p.dal))} e ${giornoLungo(p.al)}` : `Da ${giornoLungo(p.dal)} a ${giornoLungo(p.al)}`;
     const perche = (p) => [...p.motivi].filter((m) => m && m !== 'Chiusura').join(', ');
-    box.replaceChildren(h('section', { class: 'card chiusa', role: 'status' },
+    box.append(h('section', { class: 'card chiusa', role: 'status' },
       h('p', { class: 'hand' }, lista.some((x) => x.giorno === oggi) ? '🏖️ OGGI LA SCUOLA È CHIUSA' : '🏖️ SCUOLA CHIUSA'),
       ...periodi.map((p) => h('p', { class: 'grande' }, quando(p), perche(p) ? h('span', { class: 'motivo' }, ` · ${perche(p)}`) : null)),
       h('p', {}, periodi.length === 1 && periodi[0].dal === periodi[0].al ? 'Quel giorno non ci sono allenamenti.' : 'In quei giorni non ci sono allenamenti.')));
@@ -3426,9 +3450,29 @@ async function adminAvvisi(box) {
   }
 }
 
+async function adminAvvisoEvidenza(zona) {
+  const a = await api.avvisoEvidenza().catch((e) => { console.error(e); return null; });
+  const titolo = h('input', { type: 'text', maxlength: 80, value: a ? a.titolo : '', placeholder: 'Domani a Mutina c\'è la Serie A' });
+  const testo = h('textarea', { rows: 5, maxlength: 600 }); testo.value = a ? a.testo : '';
+  const fine = h('input', { type: 'datetime-local' });
+  if (a && a.fino_al) { const d = new Date(a.fino_al); if (!isNaN(d)) fine.value = new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+  const salva = h('button', { class: 'btn', type: 'button' }, a ? 'Aggiorna l\'avviso' : 'Pubblica l\'avviso');
+  salva.addEventListener('click', async () => { if (!titolo.value.trim()) { toast('Scrivi il titolo.'); return; } salva.disabled = true;
+    try { await api.salvaAvvisoEvidenza({ titolo: titolo.value.trim(), testo: testo.value.trim(), fino_al: fine.value ? new Date(fine.value).toISOString() : '' }); toast('Avviso pubblicato: lo vedono tutti in cima all\'app.'); await adminAvvisoEvidenza(zona); }
+    catch (e) { errore(e); salva.disabled = false; } });
+  const togli = a ? h('button', { class: 'link', type: 'button' }, 'Togli l\'avviso') : null;
+  if (togli) togli.addEventListener('click', async () => { togli.disabled = true; try { await api.salvaAvvisoEvidenza(null); toast('Avviso tolto.'); await adminAvvisoEvidenza(zona); } catch (e) { errore(e); togli.disabled = false; } });
+  const scaduto = a && a.fino_al && new Date(a.fino_al) < new Date();
+  zona.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'AVVISO IN EVIDENZA'),
+    h('p', { class: 'muted' }, 'Compare in cima all\'app per iscritti, allenatori e nuovi, fino alla data che scegli. Un avviso alla volta.'),
+    a ? h('p', { class: scaduto ? 'allerta' : 'ok' }, scaduto ? 'L\'avviso è scaduto: non si vede più.' : 'In questo momento l\'avviso si vede.') : null,
+    campo('Titolo', titolo), campo('Testo (vai a capo per fare più righe)', testo), campo('Si vede fino a', fine), salva, togli));
+}
+
 async function adminPromo(box) {
-  const sopra = h('div'), sotto = h('div');
-  box.replaceChildren(sopra, sotto);
+  const sopra = h('div'), sotto = h('div'), avv = h('div');
+  box.replaceChildren(avv, sopra, sotto);
+  await adminAvvisoEvidenza(avv);
   await adminPromoEarly(sopra);
   await adminCodici(sotto);
 }
