@@ -1349,7 +1349,7 @@ function formGratuitaNuovo(ricarica) {
   return zona;
 }
 const COME_SI_USA = { lezione_gratuita: 'La scegli tu, tra le lezioni del tuo livello con un posto libero.', buono_euro: 'Si scala da solo dal prossimo pagamento del corso fatto in app (non a rate).', ingresso_torneo: 'Si usa da solo alla prossima iscrizione a un torneo.' };
-const testoAmico = (k) => `Vieni a giocare a beach volley con me alla Mutina Beach Academy! 🏐 Iscriviti dall'app app.mutinabeachacademy.it e scrivi il mio codice amico ${k}: quando compri il corso hai una lezione in più in omaggio.`;
+const testoAmico = (k) => `Vieni a giocare a beach volley con me a Mutina Beach Academy! 🏐 Iscriviti dall'app app.mutinabeachacademy.it e scrivi il mio codice amico ${k}: quando compri il corso hai una lezione in più in omaggio.`;
 function schedaEventiPubblici(lista, haScheda) {
   if (!lista || !lista.length) return null;
   return h('section', { class: 'card' }, h('p', { class: 'hand' }, 'TORNEI E CAMP MBA'), h('div', { class: 'lista' }, ...lista.map((e) => h('div', { class: 'riga' },
@@ -3163,8 +3163,8 @@ function schedaProveNonProseguite(righe) {
   const fermi = righe.filter((x) => ['proposta_inviata', 'ne_parliamo', 'non_ha_risposto', 'in_valutazione'].includes(x.stato) || (x.stato === 'prova_fissata' && x.prova && x.prova.giorno && x.prova.giorno < oggi));
   if (!fermi.length) return null;
   const testo = (x) => x.stato === 'prova_fissata' || x.stato === 'in_valutazione'
-    ? `Ciao ${x.nome}! 🏐 Com'è andata la prova alla Mutina Beach Academy? Ci farebbe piacere sapere se vuoi continuare con noi: ti prepariamo la proposta del corso più adatto a te.`
-    : `Ciao ${x.nome}! 🏐 Ti ricordo che nell'app della Mutina Beach Academy trovi la proposta del corso che ti abbiamo consigliato dopo la prova. Se hai dubbi su giorni, orari o prezzo scrivimi pure qui!`;
+    ? `Ciao ${x.nome}! 🏐 Com'è andata la prova con Mutina Beach Academy? Ci farebbe piacere sapere se vuoi continuare con noi: ti prepariamo la proposta del corso più adatto a te.`
+    : `Ciao ${x.nome}! 🏐 Ti ricordo che nell'app MBA trovi la proposta del corso che ti abbiamo consigliato dopo la prova. Se hai dubbi su giorni, orari o prezzo scrivimi pure qui!`;
   return piega({ titolo: `PROVA FATTA, NON ANCORA ISCRITTI (${fermi.length})`, chiave: 'prove-ferme', aperta: true },
     h('p', { class: 'muted' }, 'Il messaggio è già scritto: si apre WhatsApp e lo mandi tu. L\'app si ricorda quando li hai sollecitati.'),
     h('div', { class: 'lista' }, ...fermi.map((x) => h('div', { class: 'riga' },
@@ -3260,11 +3260,11 @@ async function adminNuovi(box) {
       const bProposta = (testo, classe) => h('button', { class: classe, type: 'button', onclick: () => formProposta(x, zona, base) }, testo);
       if (x.stato === 'prova_richiesta') el.push(bProva('Fissa la prova', 'btn'), bProposta('Salta la prova: prepara la proposta', 'link'));
       if (x.stato === 'prova_fissata') el.push(x.prova && x.prova.annullata ? bProva('Fissa un\'altra prova', 'btn')
-        : waBottone(x.cellulare, `Ciao ${x.nome}, la tua prova gratuita alla Mutina Beach Academy è ${giornoLungo(x.prova.giorno)} alle ${x.prova.inizia}, ${[x.prova.campo, SEDI[x.prova.sede_id]].filter(Boolean).join(', ')}. Ti aspettiamo!`, 'Avvisa su WhatsApp', 'btn vuoto piccolo'),
+        : waBottone(x.cellulare, `Ciao ${x.nome}, la tua prova gratuita con Mutina Beach Academy è ${giornoLungo(x.prova.giorno)} alle ${x.prova.inizia}, ${[x.prova.campo, SEDI[x.prova.sede_id]].filter(Boolean).join(', ')}. Ti aspettiamo!`, 'Avvisa su WhatsApp', 'btn vuoto piccolo'),
         x.prova && x.prova.annullata ? null : bProva('Sposta la prova', 'link'));
       if (x.stato === 'in_valutazione') el.push(bProposta('Prepara la proposta', 'btn'), bProva('Fissa un\'altra prova', 'link'));
       if (x.stato === 'proposta_inviata' || x.stato === 'ne_parliamo') {
-        el.push(waBottone(x.cellulare, `Ciao ${x.nome}, la tua proposta di corso alla Mutina Beach Academy è pronta: aprila nell'app per confermare il posto. ${location.origin}`, pr.giorni >= 3 ? 'Manda il promemoria su WhatsApp' : 'Avvisa su WhatsApp', 'btn vuoto piccolo'));
+        el.push(waBottone(x.cellulare, `Ciao ${x.nome}, la tua proposta di corso con Mutina Beach Academy è pronta: aprila nell'app per confermare il posto. ${location.origin}`, pr.giorni >= 3 ? 'Manda il promemoria su WhatsApp' : 'Avvisa su WhatsApp', 'btn vuoto piccolo'));
         if (x.ricevuta_path) { const v = h('button', { class: 'link', type: 'button' }, 'Vedi la ricevuta del bonifico');
           v.addEventListener('click', async () => { v.disabled = true;
             try { const url = await api.admin.ricevuta(x.ricevuta_path); if (!url) { toast('Demo: qui si apre la ricevuta.'); v.disabled = false; return; }
@@ -3812,7 +3812,7 @@ function schedaSenzaApp() {
     const fino = d.buono_fino_al ? new Date(String(d.buono_fino_al).replace(' Europe/Rome', '')) : null;
     const buonoAttivo = fino && !isNaN(fino) && fino > new Date();
     const giorno = buonoAttivo ? fino.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
-    const testo = (x) => `Ciao ${x.del_genitore ? '' : x.nome + '! '}🏐 ${x.del_genitore ? `per ${x.nome}: ` : ''}è arrivata l'app della Mutina Beach Academy: lezioni, recuperi, rinnovi e tornei in un posto solo. Entri in 30 secondi da app.mutinabeachacademy.it con l'email che hai dato alla scuola: ti arriva un codice, niente password.${buonoAttivo ? ` Se entri entro ${giorno} hai un buono di 5 € da usare su un torneo o sul tuo corso pagato in app.` : ''} Se hai problemi scrivimi qui!`;
+    const testo = (x) => `Ciao ${x.del_genitore ? '' : x.nome + '! '}🏐 ${x.del_genitore ? `per ${x.nome}: ` : ''}è arrivata l'app MBA: lezioni, recuperi, rinnovi e tornei in un posto solo. Entri in 30 secondi da app.mutinabeachacademy.it con l'email che hai dato alla scuola: ti arriva un codice, niente password.${buonoAttivo ? ` Se entri entro ${giorno} hai un buono di 5 € da usare su un torneo o sul tuo corso pagato in app.` : ''} Se hai problemi scrivimi qui!`;
     let sede = 'tutte', cerca = '', quanti = 20;
     const lista = h('div', { class: 'lista' });
     const input = h('input', { type: 'search', placeholder: 'Cerca per nome', 'aria-label': 'Cerca per nome' });
@@ -3870,7 +3870,7 @@ function schedaCertificatiDaSollecitare() {
     let sede = 'tutte', quanti = 15;
     const lista = h('div', { class: 'lista' });
     const da = (x) => x.stato === 'mancante' ? `Manca da ${x.giorni} ${x.giorni === 1 ? 'giorno' : 'giorni'}` : `Scaduto da ${x.giorni} ${x.giorni === 1 ? 'giorno' : 'giorni'} · scadenza ${data(x.scaduto_il)}`;
-    const testo = (x) => `Ciao ${x.nome}! Ti ricordiamo che per allenarti con la Mutina Beach Academy serve il certificato medico valido: il tuo ${x.stato === 'mancante' ? 'non risulta ancora caricato' : `è scaduto il ${data(x.scaduto_il)}`}. Puoi caricarlo dall'app (Corsi → Certificato medico) in un attimo. Grazie! 🏐`;
+    const testo = (x) => `Ciao ${x.nome}! Ti ricordiamo che per allenarti con Mutina Beach Academy serve il certificato medico valido: il tuo ${x.stato === 'mancante' ? 'non risulta ancora caricato' : `è scaduto il ${data(x.scaduto_il)}`}. Puoi caricarlo dall'app (Corsi → Certificato medico) in un attimo. Grazie! 🏐`;
     const dipingi = () => {
       const sc = elenco.filter((x) => sede === 'tutte' || x.sede_id === sede);
       lista.replaceChildren(...sc.slice(0, quanti).map((x) => h('div', { class: 'riga' },
@@ -4100,7 +4100,7 @@ function vistaLiveTorneo(ente, codice) {
       const pezzi = []; q.giocatori.forEach((g, i) => { if (i) pezzi.push('/'); pezzi.push(nostri.has(g) ? h('span', { class: 'nostro' }, cognome(g)) : cognome(g)); });
       return h('span', {}, ...pezzi);
     };
-    const pezzi = [h('p', { class: 'muted' }, [FASI_LIVE[d.fase] || d.fase, d.letto_il ? `aggiornato alle ${new Date(d.letto_il).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : null, `fonte ${d.fonte || 'ente'}`].filter(Boolean).join(' · ')), d.nota ? h('p', { class: 'muted' }, d.nota) : null, nostri.size ? h('p', {}, h('span', { class: 'nostro' }, '● della Mutina Beach Academy'), h('span', { class: 'muted' }, ` · ${nostri.size} ${nostri.size === 1 ? 'giocatore' : 'giocatori'} in gara`)) : null];
+    const pezzi = [h('p', { class: 'muted' }, [FASI_LIVE[d.fase] || d.fase, d.letto_il ? `aggiornato alle ${new Date(d.letto_il).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : null, `fonte ${d.fonte || 'ente'}`].filter(Boolean).join(' · ')), d.nota ? h('p', { class: 'muted' }, d.nota) : null, nostri.size ? h('p', {}, h('span', { class: 'nostro' }, '● di Mutina Beach Academy'), h('span', { class: 'muted' }, ` · ${nostri.size} ${nostri.size === 1 ? 'giocatore' : 'giocatori'} in gara`)) : null];
     // lista d'ingresso, divisa per tabellone principale, qualificazioni e riserve
     const gruppi = {};
     sq.forEach((s) => { const k = s.ingresso || 'MAIN_DRAW'; (gruppi[k] = gruppi[k] || []).push(s); });
@@ -4208,7 +4208,7 @@ function schedaCercaSocio() {
       a.nota ? h('p', {}, `“${a.nota}”`) : null,
       galleria(a.foto),
       a.storico ? bloccoStorico(a.storico, mia ? 'Non troviamo tuoi piazzamenti nei primi 5 dal 2025: se nelle classifiche compari con un nome diverso, scrivilo in "Come compari nelle classifiche".' : null) : null,
-      mia ? null : waBottone(a.cellulare, `Ciao ${a.nome}, ho visto nell'app della Mutina Beach Academy che cerchi socio${a.torneo ? ' per ' + a.torneo.nome : ''} (${LIVELLI_GIOCO[a.livello] || ''}). Ti va di giocare insieme?`, 'Scrivile/gli su WhatsApp', 'btn piccolo'),
+      mia ? null : waBottone(a.cellulare, `Ciao ${a.nome}, ho visto nell'app MBA che cerchi socio${a.torneo ? ' per ' + a.torneo.nome : ''} (${LIVELLI_GIOCO[a.livello] || ''}). Ti va di giocare insieme?`, 'Scrivile/gli su WhatsApp', 'btn piccolo'),
       !mia && !a.cellulare ? h('p', { class: 'muted' }, 'Non mostra il numero: ti avvisiamo noi via email se cerca come te.') : null,
       !mia && io.admin ? h('button', { class: 'link', type: 'button', onclick: async (e) => { if (!confirm(`Togliere la ricerca di ${a.nome}?`)) return; e.target.disabled = true; try { await api.admin.socioTogli(a.id); toast('Ricerca tolta.'); await carica(); } catch (er) { errore(er); e.target.disabled = false; } } }, 'Togli dalla bacheca (responsabile)') : null);
 
@@ -4574,7 +4574,7 @@ async function adminPagamenti(box, periodo = 'mese', vista = 'scaduta') {
         try { await api.admin.creditoSegna(x.credito_id, 'annullato'); toast('Tolto.'); await ricarica(); } catch (e) { errore(e); } } }, 'Non è da incassare');
       zona.append(incassa, annulla);
     }
-    if (x.stato === 'scaduta') zona.append(waSollecito(x.cellulare, `Ciao ${x.nome || ''}, ti ricordo il pagamento di ${euro(x.importo)} per ${x.descrizione}${x.scadenza ? `, scaduto il ${giornoBreve(x.scadenza)}` : ''}. Puoi pagare dall'app della Mutina Beach Academy o in sede. Grazie!`, x.rata_id ? `rata:${x.rata_id}` : x.credito_id ? `credito:${x.credito_id}` : `altro:${(x.cognome || 'x').replace(/[^A-Za-z0-9]/g, '').slice(0, 30)}${String(x.scadenza || '').replace(/-/g, '')}`, 'Sollecita su WhatsApp'));
+    if (x.stato === 'scaduta') zona.append(waSollecito(x.cellulare, `Ciao ${x.nome || ''}, ti ricordo il pagamento di ${euro(x.importo)} per ${x.descrizione}${x.scadenza ? `, scaduto il ${giornoBreve(x.scadenza)}` : ''}. Puoi pagare dall'app MBA o in sede. Grazie!`, x.rata_id ? `rata:${x.rata_id}` : x.credito_id ? `credito:${x.credito_id}` : `altro:${(x.cognome || 'x').replace(/[^A-Za-z0-9]/g, '').slice(0, 30)}${String(x.scadenza || '').replace(/-/g, '')}`, 'Sollecita su WhatsApp'));
     const k = chiave(x);
     const spunta = k ? h('input', { type: 'checkbox', class: 'spunta-riga', 'aria-label': `Seleziona ${chi}`, checked: selezionati.has(k) ? true : null,
       onchange: (e) => { if (e.target.checked) selezionati.set(k, x); else selezionati.delete(k); dipingiBarra(); } }) : null;
