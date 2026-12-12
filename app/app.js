@@ -382,6 +382,7 @@ function apiVera() {
       async chiudiProposta(proposta, motivo) { ok(await sb.rpc('chiudi_proposta', { proposta, motivo: motivo || null })); },
       async apriProposta(iscritto) { return ok(await sb.rpc('apri_proposta', { iscritto })); },
       async testi() { return Object.fromEntries(ok(await sb.from('testi').select('chiave,valore')).map((x) => [x.chiave, x.valore])); },
+      async mutinersSeguiti(v) { ok(await sb.from('testi').upsert([{ chiave: 'mutiners_seguiti', valore: String(v || '').slice(0, 300) }], { onConflict: 'chiave' })); },
       async salvaTesti(t) { ok(await sb.from('testi').upsert(Object.entries(t).map(([chiave, valore]) => ({ chiave, valore })))); },
       async avvisi() { return ok(await sb.from('notifiche').select('*').eq('per_ruolo', 'admin').order('creata_il', { ascending: false }).limit(60)); },
       async emailStato() { return ok(await sb.rpc('email_stato')); },
@@ -1048,6 +1049,7 @@ function apiDemo() {
           for (const f of demoTorneo.finali) for (const x of f.partite) if (x.id === id) { x.punti_a = a; x.punti_b = b; const fin = demoTorneo.finali[1].partite[0]; const v = a > b ? x.a : x.b;
             if (f.turno === 2) { if (x.posto === 1) fin.a = v; else fin.b = v; } else demoTorneo.podio = [{ posto: 1, nome: v }, { posto: 2, nome: a > b ? x.b : x.a }].concat(demoTorneo.podio.filter((y) => y.posto >= 3)); } },
         async torneoFormato(_e, g, f) { demoTorneo.evento.formato_gironi = g; demoTorneo.evento.formato_finali = f; },
+        async mutinersSeguiti() {},
         async torneoMostraPartite(_e, si) { demoTorneo.evento.partite_visibili = !!si; },
         async torneoProgramma(_e, campi, minuti, schema) { Object.assign(demoTorneo.evento, { campi, minuti_partita: minuti, schema_tabelloni: schema }); },
         async ingressiApp() { const giorni = Array.from({ length: 14 }, (_, k) => ({ giorno: dataISO(new Date(Date.now() - (13 - k) * 864e5)), entrati: k < 12 ? (k % 3) : [21, 9][k - 12] }));
@@ -3422,7 +3424,7 @@ async function adminEventi(box, aperto) {
   box.replaceChildren(...[h('button', { class: 'btn vuoto', type: 'button', onclick: () => ricarica('nuovo') }, 'Nuovo torneo o camp'), schedaCanaleYoutube(), schedaAtletiMba(),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IN PROGRAMMA'), futuri.length ? h('div', { class: 'lista' }, ...futuri.map(voce)) : h('p', { class: 'muted' }, 'Nessun evento in programma. Creane uno: gli iscritti lo vedono nella loro pagina e si iscrivono da lì.')),
     passati.length ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PASSATI'), h('div', { class: 'lista' }, ...passati.slice(0, 10).map(voce))) : null,
-    schedaMutiners(), schedaCalendario(true),
+    schedaMutiners(true), schedaCalendario(true),
     h('p', { class: 'muted' }, 'Gironi, tabellone e risultati: apri un torneo e tocca "Gironi, tabellone e risultati".')].filter(Boolean));
 }
 
@@ -3841,6 +3843,38 @@ function schedaIngressiApp() {
 }
 
 // Il responsabile: coppie, gironi, tabellone e punteggi di un torneo.
+// Punteggi dal campo: le prossime partite da giocare, con pulsanti grandi + e − per segnare il risultato dal telefono.
+function puntiDalCampo(v, ricarica) {
+  const reali = v.tabelloni || [];
+  const prog = programmaTorneo(v, reali);
+  const daFare = prog.voci.filter((w) => w.x.punti_a == null && !w.x.passa_da_sola && w.x.a && w.x.b && !w.x.previsto).slice(0, 6);
+  if (!daFare.length) return null;
+  const formula = (w) => (v.evento && (w.fase === 'girone' ? v.evento.formato_gironi : v.evento.formato_finali)) || 'set21';
+  const scheda = (w) => {
+    const quanti = formula(w) === 'due_su_tre_15' ? 3 : 1;
+    const set = Array.from({ length: quanti }, () => [0, 0]);
+    const contatore = (k, lato) => {
+      const num = h('b', { class: 'campo-num' }, '0');
+      const cambia = (d) => { set[k][lato] = Math.max(0, Math.min(99, set[k][lato] + d)); num.textContent = String(set[k][lato]); };
+      return h('div', { class: 'campo-contatore' }, h('button', { class: 'campo-meno', type: 'button', 'aria-label': 'Meno uno', onclick: () => cambia(-1) }, '−'), num,
+        h('button', { class: 'campo-piu', type: 'button', 'aria-label': 'Più uno', onclick: () => cambia(1) }, '+'));
+    };
+    const righe = set.map((_, k) => h('div', { class: 'campo-set' }, quanti > 1 ? h('p', { class: 'muted piccolo' }, `Set ${k + 1}${k === 2 ? ' (se serve)' : ''}`) : null,
+      h('div', { class: 'campo-squadre' }, h('div', {}, h('p', { class: 'campo-nome' }, w.x.a), contatore(k, 0)), h('div', {}, h('p', { class: 'campo-nome' }, w.x.b), contatore(k, 1)))));
+    const salva = h('button', { class: 'btn campo-salva', type: 'button', onclick: async () => {
+      const giocati = set.filter(([a, b]) => a + b > 0);
+      if (!giocati.length) { toast('Segna i punti prima di salvare.'); return; }
+      if (giocati.some(([a, b]) => a === b)) { toast('Un set non può finire in parità.'); return; }
+      if (!confirm(`Salvo ${giocati.map(([a, b]) => `${a}-${b}`).join(', ')} per ${w.x.a} contro ${w.x.b}?`)) return;
+      salva.disabled = true;
+      try { await api.admin.torneoRisultatoSet(w.x.id, giocati.map((x) => x[0]), giocati.map((x) => x[1])); toast('Risultato salvato.'); await ricarica(); } catch (e) { errore(e); salva.disabled = false; }
+    } }, 'Salva il risultato');
+    return h('div', { class: 'campo-partita' }, h('p', { class: 'campo-info' }, [quandoDove(w), w.dove].filter(Boolean).join(' · ')), ...righe, salva);
+  };
+  return h('section', { class: 'card' }, h('p', { class: 'hand' }, '📱 PUNTEGGI DAL CAMPO'), h('p', { class: 'muted' }, 'Le prossime partite da giocare. Tocca + e − e salva appena finisce: chi gioca riceve il risultato sul telefono.'),
+    ...daFare.map(scheda));
+}
+
 async function adminTabellone(box, ev, indietro) {
   const ricarica = () => adminTabellone(box, ev, indietro).catch(errore);
   let v;
@@ -3908,7 +3942,7 @@ async function adminTabellone(box, ev, indietro) {
   const azzera = (cosa, etichetta, domanda) => { const zona = h('span', {}); const apri = h('button', { class: 'link', type: 'button' }, etichetta);
     apri.addEventListener('click', () => { const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Sì, togli'); si.addEventListener('click', fai(si, () => api.admin.torneoAzzera(ev.id, cosa), 'Fatto.')); zona.replaceChildren(h('span', { class: 'muted' }, domanda + ' '), si); }); zona.append(apri); return zona; };
   box.replaceChildren(...[h('button', { class: 'link', type: 'button', onclick: indietro }, '‹ Indietro'), h('h2', {}, ev.nome),
-    pubblica, formule, programma, crea, ...pezziTorneo(v, true, ricarica),
+    pubblica, puntiDalCampo(v, ricarica), formule, programma, crea, ...pezziTorneo(v, true, ricarica),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, `COPPIE (${v.squadre.length})`),
       v.squadre.length ? h('div', { class: 'lista' }, ...v.squadre.map(rigaCoppia)) : h('p', { class: 'muted' }, 'Ancora nessuna coppia. Prendile dagli iscritti al torneo, poi correggi a mano se serve.'),
       !v.squadre.length ? importa : null, fatto ? null : h('div', { class: 'azione' }, campo('Nuova coppia', nuova), aggiungi)),
@@ -4629,7 +4663,7 @@ function schedaNotifiche() {
 const ENTI = { fipav: 'FIPAV', aibvc: 'AIBVC' }, GENERI = { M: 'Maschile', F: 'Femminile', X: 'Misto' };
 const RICHIEDIBILE = (x) => x && x.ente === 'fipav' && /^Campionato Italiano per societ/i.test(x.tipologia || '');
 // Mutiners in gara: i tornei FIPAV e AIBVC di oggi e dei prossimi 14 giorni dove gioca qualcuno di MBA (SQL 95).
-function schedaMutiners() {
+function schedaMutiners(capo = false) {
   const corpo = h('div', { class: 'lista' }, h('p', { class: 'muted' }, 'Cerco i Mutiners nei tornei…'));
   const box = h('section', { class: 'card mutiners' }, h('p', { class: 'hand' }, '🏐 MUTINERS IN GARA'), h('p', { class: 'muted' }, 'Tornei FIPAV e AIBVC di oggi e dei prossimi 14 giorni con iscritti di MBA.'), corpo);
   const oggi = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
@@ -4649,6 +4683,15 @@ function schedaMutiners() {
       ...(x.dalla_scuola || []).filter((r) => !(x.coppie || []).some((c) => (c.nostri || []).some((g) => g.toLowerCase() === r.nome.toLowerCase()))).map((r) => h('p', {}, h('b', { class: 'nostro' }, r.nome), r.compagno ? ` e ${r.compagno}` : '', h('span', { class: 'muted' }, ' · iscritto dalla scuola'))),
       segui, dentro);
   };
+  if (capo) {
+    const seg = h('input', { type: 'text', placeholder: 'Cognomi separati da virgola' });
+    api.admin.testi().then((t) => { seg.value = t.mutiners_seguiti || ''; }).catch(() => {});
+    const salvaSeg = h('button', { class: 'btn vuoto piccolo', type: 'button', onclick: async () => { salvaSeg.disabled = true;
+      try { await api.admin.mutinersSeguiti(seg.value); toast('Salvato.'); } catch (e) { errore(e); } salvaSeg.disabled = false; } }, 'Salva');
+    box.append(h('details', { class: 'fase' }, h('summary', {}, 'Notifiche a tutti: chi seguire'),
+      h('p', { class: 'muted' }, 'Quando questi giocatori sono in campo in un torneo FIPAV o AIBVC, e quando finiscono una partita, arriva una notifica a tutti quelli che le hanno attive. Ogni Mutiner riceve comunque le sue notifiche personali.'),
+      campo('Cognomi', seg), salvaSeg));
+  }
   api.mutinersInGara().then((d) => {
     const t = (d && d.tornei) || [];
     corpo.replaceChildren(...(t.length ? t.map(riga) : [h('p', {}, 'Nei prossimi 14 giorni nessun Mutiner nelle liste già pubblicate.')]), nota(d || {}));

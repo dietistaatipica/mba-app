@@ -585,3 +585,14 @@ body.con-menu-basso.tastiera .menu-casa{display:none}
 .partita.seguita-riga{background:rgba(254,241,140,.45);border-radius:8px;padding:2px 4px}
 .coppia-nostra{padding:8px 0;border-top:1px dashed var(--bordo)}
 .card.mutiners{border:2px solid var(--azzurro)}
+/* Punteggi dal campo */
+.campo-partita{background:var(--notte);color:#fff;border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.campo-info{font-size:12px;color:#C9CBE6;margin:0}
+.campo-squadre{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.campo-nome{font-weight:700;font-size:14px;margin:0 0 6px;min-height:2.4em}
+.campo-contatore{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.08);border-radius:14px;padding:4px}
+.campo-contatore button{width:48px;height:48px;border-radius:12px;border:0;font-size:26px;font-weight:800;cursor:pointer}
+.campo-meno{background:rgba(255,255,255,.18);color:#fff}
+.campo-piu{background:var(--giallo);color:var(--notte)}
+.campo-num{font-family:"Lilita One",sans-serif;font-size:30px;min-width:44px;text-align:center}
+.campo-salva{width:100%}
