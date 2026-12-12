@@ -407,6 +407,8 @@ function apiVera() {
       async torneoRisultato(partita, a, b) { ok(await sb.rpc('torneo_risultato', { partita, a, b })); },
       async torneoRisultatoSet(partita, a, b) { ok(await sb.rpc('torneo_risultato_set', { partita, a, b })); },
       async torneoFormato(evento, gironi, finali) { ok(await sb.rpc('torneo_formato', { evento, gironi, finali })); },
+      async torneoProgramma(evento, campi, minuti, schema) { ok(await sb.rpc('torneo_programma', { evento, campi_dati: campi, minuti, schema })); },
+      async ingressiApp() { return ok(await sb.rpc('ingressi_app')); },
       async torneoGironiScelti(evento, scelte) { return ok(await sb.rpc('torneo_crea_gironi_scelti', { evento, scelte })); },
       async torneoAzzera(evento, cosa) { ok(await sb.rpc('torneo_azzera', { evento, cosa })); },
       async socioTogli(utente) { ok(await sb.rpc('socio_togli', { utente })); },
@@ -441,8 +443,8 @@ function apiDemo() {
   const demoCommenti = {};
   let dentro = false, pagato = false, fipav = null, ruolo = 'iscritto', demoNuovo = null; const demoPak = new Set(); const demoProfilo = { taglia: null, club: null };
   const demoFoto = (colore, scritta) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${colore}"/><circle cx="310" cy="70" r="34" fill="#fff" opacity=".7"/><text x="200" y="165" font-family="Arial" font-size="24" font-weight="bold" text-anchor="middle" fill="#343755">${scritta}</text></svg>`);
-  const dp = (id, a, b, pa, pb) => ({ id, turno: 1, a, b, punti_a: pa, punti_b: pb });
-  const demoTorneo = { evento: { id: 'e1', nome: 'Torneo Misto della Befana', formato_gironi: 'set21', formato_finali: 'set21', inizia: new Date(Date.now() + 12 * 864e5).toISOString() },
+  const dp = (id, a, b, pa, pb, turno = 1) => ({ id, turno, a, b, punti_a: pa, punti_b: pb });
+  const demoTorneo = { evento: { id: 'e1', nome: 'Torneo Misto della Befana', formato_gironi: 'set21', formato_finali: 'set21', campi: 2, minuti_partita: 20, schema_tabelloni: 'u2', inizia: new Date(Date.now() + 12 * 864e5).toISOString() },
     squadre: ['Rossi G. / Conti L.', 'Bianchi S. / Serra M.', 'Ferri M. / Galli P.', 'Greco E. / Marini D.', 'Riva C. / Villa A.', 'Neri F. / Costa T.'].map((nome, k) => ({ id: 's' + k, nome, girone: k < 3 ? 'A' : 'B' })),
     gironi: [{ nome: 'A', classifica: [{ posizione: 1, nome: 'Rossi G. / Conti L.', giocate: 2, vinte: 2, perse: 0, fatti: 42, subiti: 31 }, { posizione: 2, nome: 'Ferri M. / Galli P.', giocate: 1, vinte: 0, perse: 1, fatti: 15, subiti: 21 }, { posizione: 3, nome: 'Bianchi S. / Serra M.', giocate: 1, vinte: 0, perse: 1, fatti: 16, subiti: 21 }],
         partite: [dp('m1', 'Rossi G. / Conti L.', 'Bianchi S. / Serra M.', 21, 16), dp('m2', 'Rossi G. / Conti L.', 'Ferri M. / Galli P.', 21, 15), dp('m3', 'Bianchi S. / Serra M.', 'Ferri M. / Galli P.', null, null)] },
@@ -1039,6 +1041,9 @@ function apiDemo() {
           for (const f of demoTorneo.finali) for (const x of f.partite) if (x.id === id) { x.punti_a = a; x.punti_b = b; const fin = demoTorneo.finali[1].partite[0]; const v = a > b ? x.a : x.b;
             if (f.turno === 2) { if (x.posto === 1) fin.a = v; else fin.b = v; } else demoTorneo.podio = [{ posto: 1, nome: v }, { posto: 2, nome: a > b ? x.b : x.a }].concat(demoTorneo.podio.filter((y) => y.posto >= 3)); } },
         async torneoFormato(_e, g, f) { demoTorneo.evento.formato_gironi = g; demoTorneo.evento.formato_finali = f; },
+        async torneoProgramma(_e, campi, minuti, schema) { Object.assign(demoTorneo.evento, { campi, minuti_partita: minuti, schema_tabelloni: schema }); },
+        async ingressiApp() { const giorni = Array.from({ length: 14 }, (_, k) => ({ giorno: dataISO(new Date(Date.now() - (13 - k) * 864e5)), entrati: k < 12 ? (k % 3) : [21, 9][k - 12] }));
+          return { attivi: 292, dentro: 48, oggi: 9, ieri: 21, settimana: 37, aperta_7_giorni: 41, sedi: { modena: { attivi: 249, dentro: 40 }, mantova: { attivi: 43, dentro: 8 } }, giorni, buoni_dati: 48, buoni_usati: 6 }; },
         async torneoGironiScelti(_e, scelte) { if (demoTorneo.gironi.length || demoTorneo.finali.length) throw new Error('Gironi o tabellone ci sono già: prima azzera');
           const conta = {}; for (const l of Object.values(scelte || {})) conta[l] = (conta[l] || 0) + 1; if (Object.values(conta).some((n) => n < 2)) throw new Error('Ogni girone deve avere almeno due coppie'); return demoGironi(scelte); },
         async torneoRisultatoSet(id, a, b) { const piu = a.length > 1; const pa = !a.length ? null : piu ? a.filter((x, k) => x > b[k]).length : a[0], pb = !a.length ? null : piu ? b.filter((x, k) => x > a[k]).length : b[0];
@@ -1123,7 +1128,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '80 del 12 dicembre';
+const VERSIONE = '81 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1554,7 +1559,7 @@ async function vistaCasa(daIscritto = false) {
       tornei: [schedaDiretta(), ...schedeEventi(eventi, io, ricarica),
         evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
           h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
-        schedaRisultati(), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
+        schedaRisultati(false, io && io.cognome), schedaCalendario(false, true), schedaCercaSocio(), fipav ? schedaFipav(fipav, `${io.nome} ${io.cognome}`, io.fipav_matricola) : null],
       community: [schedaBacheca(false), schedaSocial(), schedaPremi(premi, ricarica), schedaPortaAmico(amicoK)],
       profilo: [schedaMieiDati(), schedaMiaFoto(), h('section', { class: 'card' }, h('p', { class: 'hand' }, 'IL TUO PROFILO'),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Nome'), h('b', {}, `${io.nome} ${io.cognome}`)),
@@ -3572,14 +3577,180 @@ async function adminCodici(box) {
 
 // Gironi, tabellone e risultati di un torneo. "capo" = il responsabile, che scrive i punteggi.
 const FORMULE_PARTITA = { set21: 'Un set a 21', due_su_tre_15: 'Due set su tre a 15, con i vantaggi', primo_a_16: 'Vince chi arriva prima a 16' };
-function pezziTorneo(v, capo, ricarica) {
+// Come si dividono le coppie dopo i gironi: [chiave, descrizione, [[tabellone, dalla posizione, alla posizione], ...]]
+const SCHEMI_TABELLONI = [
+  ['gsb', 'Gold le 1ª, Silver le 2ª, Bronze le 3ª', [['Gold', 1, 1], ['Silver', 2, 2], ['Bronze', 3, 3]]],
+  ['gsb4', 'Gold le 1ª, Silver le 2ª, Bronze le 3ª e 4ª', [['Gold', 1, 1], ['Silver', 2, 2], ['Bronze', 3, 4]]],
+  ['gs', 'Gold le 1ª, Silver le 2ª', [['Gold', 1, 1], ['Silver', 2, 2]]],
+  ['gs2', 'Gold le prime 2, Silver la 3ª e 4ª', [['Gold', 1, 2], ['Silver', 3, 4]]],
+  ['gsb2', 'Gold le prime 2, Silver le 3ª, Bronze le 4ª', [['Gold', 1, 2], ['Silver', 3, 3], ['Bronze', 4, 4]]],
+  ...[1, 2, 3, 4].map((n) => [`u${n}`, n === 1 ? 'Un tabellone solo con le 1ª di ogni girone' : `Un tabellone solo con le prime ${n} di ogni girone`, [['', 1, n]]])];
+// Gli schemi che hanno senso con i gironi di questo torneo (tutti, se i gironi non ci sono ancora).
+function schemiPossibili(v) {
+  if (!(v.gironi || []).length) return SCHEMI_TABELLONI;
+  const piu = Math.max(...v.gironi.map((g) => (g.classifica || []).length));
+  const conta = (da, a) => v.gironi.reduce((n, g) => n + (g.classifica || []).filter((c) => c.posizione >= da && c.posizione <= a).length, 0);
+  return SCHEMI_TABELLONI
+    .filter(([, , t]) => t.every(([, da, a]) => da <= piu && (t.length === 1 || a <= piu || da === Math.min(a, piu)) && conta(da, a) >= 2))
+    .filter(([, , t], i, tutti) => { const firma = (x) => x.map(([n, da, a]) => `${n}${da}-${Math.min(a, piu)}`).join(); return tutti.findIndex(([, , y]) => firma(y) === firma(t)) === i; });
+}
+const NOMI_TURNO = { 1: 'Finale', 2: 'Semifinali', 4: 'Quarti di finale', 8: 'Ottavi di finale', 16: 'Sedicesimi di finale', 32: 'Trentaduesimi di finale' };
+// L'ordine delle teste di serie, come nel database: 1-2, poi 1-4-2-3, poi 1-8-4-5-2-7-3-6...
+const ordineTabellone = (s) => { let o = [1, 2]; while (o.length < s) { const n = o.length * 2; o = o.flatMap((x) => [x, n + 1 - x]); } return o; };
+
+// Prima che il tabellone esista: come sarebbe se i gironi finissero adesso (con la divisione scelta dal responsabile).
+function tabelloniPrevisti(v) {
+  const sch = SCHEMI_TABELLONI.find(([k]) => k === (v.evento || {}).schema_tabelloni);
+  if (!sch || !(v.gironi || []).length) return null;
+  const righe = v.gironi.flatMap((g) => (g.classifica || []).map((c) => ({ ...c, girone: g.nome })));
+  return sch[2].map(([nome, da, a]) => {
+    const teste = righe.filter((c) => c.posizione >= da && c.posizione <= a)
+      .sort((x, y) => x.posizione - y.posizione || y.vinte - x.vinte || (y.fatti - y.subiti) - (x.fatti - x.subiti) || y.fatti - x.fatti || String(x.girone).localeCompare(String(y.girone)));
+    const q = teste.length; if (q < 2) return null;
+    let s = 2; while (s < q) s *= 2;
+    const o = ordineTabellone(s);
+    const chi = (k) => k <= q ? { nome: teste[k - 1].nome, seme: `${teste[k - 1].posizione}ª girone ${teste[k - 1].girone}` } : null;
+    const turni = [];
+    for (let t = s / 2; t >= 1; t /= 2) turni.push({ turno: t, nome: NOMI_TURNO[t] || 'Primo turno', partite: Array.from({ length: t }, (_, i) => ({ id: `prev-${nome}-${t}-${i + 1}`, posto: i + 1, a: null, b: null, punti_a: null, punti_b: null, previsto: true })) });
+    turni[0].partite.forEach((p, i) => { const A = chi(o[2 * i]), B = chi(o[2 * i + 1]); p.a = A.nome; p.seme_a = A.seme; if (B) { p.b = B.nome; p.seme_b = B.seme; } else p.passa_da_sola = true; });
+    if (turni.length > 1) turni[0].partite.forEach((p, i) => { if (!p.passa_da_sola) return; const su = turni[1].partite[Math.floor(i / 2)];
+      if (i % 2 === 0) { su.a = p.a; su.seme_a = p.seme_a; } else { su.b = p.a; su.seme_b = p.seme_a; } });
+    return { nome, turni, previsto: true, classifica: [],
+      terzo_posto: s >= 4 ? { id: `prev-${nome}-terzo`, a: null, b: null, punti_a: null, punti_b: null, previsto: true, passa_da_sola: s === 4 && q === 3 } : null };
+  }).filter(Boolean);
+}
+
+// Il programma: ogni partita con il suo numero (P1, P2...), da dove arrivano le coppie e, se il responsabile ha scritto
+// campi e minuti, l'orario e il campo indicativi. Gli orari si spostano da soli se si va in ritardo.
+function programmaTorneo(v, tabelloni) {
+  const ev = v.evento || {}, campi = Number(ev.campi) || 0, minuti = Number(ev.minuti_partita) || 0;
+  const voci = [], chiave = {};
+  const metti = (x, extra) => { const w = { x, ...extra }; voci.push(w); return w; };
+  const gir = v.gironi || [];
+  const giri = [...new Set(gir.flatMap((g) => (g.partite || []).map((p) => p.turno || 1)))].sort((a, b) => a - b);
+  for (const t of giri) for (const g of gir) for (const p of (g.partite || []).filter((y) => (y.turno || 1) === t)) metti(p, { fase: 'girone', dove: `Girone ${g.nome}` });
+  const tabs = tabelloni || [];
+  const turni = [...new Set(tabs.flatMap((t) => (t.turni || []).map((u) => u.turno)))].sort((a, b) => b - a);
+  for (const T of turni) {
+    if (T === 1) for (const t of tabs) if (t.terzo_posto) chiave[`${t.nome}|terzo`] = metti(t.terzo_posto, { fase: 'terzo', tab: t.nome, dove: `${t.nome ? t.nome + ' · ' : ''}finale 3° posto` });
+    for (const t of tabs) { const u = (t.turni || []).find((z) => z.turno === T); if (!u) continue;
+      for (const p of (u.partite || [])) chiave[`${t.nome}|${T}|${p.posto}`] = metti(p, { fase: 'finale', tab: t.nome, turno: T, posto: p.posto, dove: `${t.nome ? t.nome + ' · ' : ''}${u.nome}` }); }
+  }
+  for (const w of voci) {
+    if (w.fase === 'finale') { w.daA = chiave[`${w.tab}|${w.turno * 2}|${w.posto * 2 - 1}`]; w.daB = chiave[`${w.tab}|${w.turno * 2}|${w.posto * 2}`]; for (const d of [w.daA, w.daB]) if (d) d.poi = w; }
+    if (w.fase === 'terzo') { w.daA = chiave[`${w.tab}|2|1`]; w.daB = chiave[`${w.tab}|2|2`]; w.perdenti = true; for (const d of [w.daA, w.daB]) if (d) d.sePerde = w; }
+  }
+  let n = 0; for (const w of voci) if (!w.x.passa_da_sola) w.n = ++n;
+  const inizio = ev.inizia ? new Date(ev.inizia).getTime() : NaN;
+  const orari = campi > 0 && minuti > 0 && !isNaN(inizio);
+  if (orari) {
+    const durata = minuti * 6e4, ora = Date.now(), inCorso = ora > inizio && ora < inizio + 16 * 36e5, adesso = Math.ceil(ora / 3e5) * 3e5;
+    const libero = Array(campi).fill(inizio), coppia = {}; let fineGironi = inizio;
+    for (const w of voci) {
+      const x = w.x, giocata = x.punti_a != null;
+      let pronto = Math.max(w.fase === 'girone' ? inizio : fineGironi, (w.daA && w.daA.fine) || 0, (w.daB && w.daB.fine) || 0);
+      if (w.fase === 'girone') pronto = Math.max(pronto, coppia[x.a] || 0, coppia[x.b] || 0);
+      if (x.passa_da_sola) { w.fine = pronto; continue; }
+      let c = 0; for (let k = 1; k < campi; k++) if (libero[k] < libero[c]) c = k;
+      let via = Math.max(libero[c], pronto);
+      if (inCorso && !giocata) via = Math.max(via, adesso);
+      w.inizio = via; w.campo = c + 1; w.fine = via + durata;
+      if (inCorso && giocata) w.fine = Math.min(w.fine, adesso);
+      libero[c] = w.fine;
+      if (w.fase === 'girone') { coppia[x.a] = w.fine; coppia[x.b] = w.fine; fineGironi = Math.max(fineGironi, w.fine); }
+    }
+  }
+  return { voci, perId: new Map(voci.map((w) => [w.x.id, w])), orari };
+}
+const oraTorneo = (t) => new Date(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
+const quandoDove = (w) => w ? [w.n ? `P${w.n}` : null, w.inizio ? `≈ ${oraTorneo(w.inizio)}` : null, w.campo ? `campo ${w.campo}` : null].filter(Boolean).join(' · ') : '';
+// Chi gioca da una parte: il nome, oppure da dove arriverà ("Vincente P12").
+const chiGioca = (w, lato) => {
+  const nome = w.x[lato]; if (nome) return { nome, seme: w.x['seme_' + lato] };
+  const da = lato === 'a' ? w.daA : w.daB;
+  if (da && da.n) return { segnaposto: `${w.perdenti ? 'Perdente' : 'Vincente'} P${da.n}` };
+  return { segnaposto: w.fase === 'terzo' ? 'Perdente semifinale' : 'da definire' };
+};
+const etichettaLato = (w, lato, { forte = false } = {}) => {
+  const c = chiGioca(w, lato), x = w.x;
+  const vince = x.punti_a != null && (lato === 'a' ? x.punti_a > x.punti_b : x.punti_b > x.punti_a);
+  if (c.segnaposto) return h('span', { class: 'segnaposto' }, c.segnaposto);
+  const testo = x.previsto && c.seme ? h('span', {}, c.seme, h('small', { class: 'ora-cosi' }, ` (ora: ${c.nome})`)) : c.nome;
+  return h(forte || vince ? 'b' : 'span', { class: 'coppia-nome' + (x.previsto ? ' ipotesi' : '') + (x.punti_a != null && !vince ? ' leggero' : ''), 'data-coppia': c.nome }, testo);
+};
+const contro = (w, nome) => { const c = chiGioca(w, w.x.a === nome ? 'b' : 'a'); return c.nome ? (w.x.previsto && c.seme ? `${c.seme} (ora: ${c.nome})` : c.nome) : c.segnaposto; };
+
+// Riquadro di una partita nel tabellone disegnato.
+function boxPartita(w) {
+  if (!w) return h('div', { class: 'albero-partita vuota' });
+  const x = w.x, giocata = x.punti_a != null;
+  const lato = (k) => h('div', { class: 'lato' }, etichettaLato(w, k), giocata ? h('b', { class: 'punti' }, String(k === 'a' ? x.punti_a : x.punti_b)) : null);
+  if (x.passa_da_sola) return h('div', { class: 'albero-partita bye' }, h('p', { class: 'albero-info' }, 'passa senza giocare'), lato(x.a ? 'a' : 'b'));
+  return h('div', { class: 'albero-partita' + (giocata ? ' giocata' : '') + (x.previsto ? ' prevista' : '') }, h('p', { class: 'albero-info' }, quandoDove(w) || ' '), lato('a'), lato('b'));
+}
+function alberoTabellone(t, prog) {
+  const colonne = (t.turni || []).map((u) => h('div', { class: 'albero-turno' }, h('p', { class: 'albero-titolo' }, u.nome),
+    h('div', { class: 'albero-partite' }, ...(u.partite || []).map((p) => boxPartita(prog.perId.get(p.id))))));
+  return h('div', {}, h('div', { class: 'albero', role: 'group', 'aria-label': `Tabellone ${t.nome || 'finale'}` }, ...colonne),
+    colonne.length > 2 ? h('p', { class: 'muted piccolo' }, '← scorri di lato per vedere tutto il tabellone →') : null,
+    t.terzo_posto && !(t.terzo_posto.passa_da_sola && !t.terzo_posto.a && !t.terzo_posto.b) ? h('div', { class: 'albero-terzo' }, h('p', { class: 'albero-titolo' }, 'Finale 3° e 4° posto'), boxPartita(prog.perId.get(t.terzo_posto.id))) : null);
+}
+// Una riga del programma (gironi e "a seguire").
+const rigaProgramma = (w, conDove = false) => h('div', { class: 'riga partita-programma' + (w.x.punti_a != null ? ' giocata' : '') },
+  h('p', { class: 'muted piccolo' }, [quandoDove(w), conDove ? w.dove : null].filter(Boolean).join(' · ')),
+  h('p', {}, etichettaLato(w, 'a'), ' – ', etichettaLato(w, 'b'), w.x.punti_a != null ? h('b', { class: 'punti' }, `  ${w.x.punti_a} – ${w.x.punti_b}`) : null));
+
+// La coppia seguita: risultati, prossima partita e cosa succede se vince o perde.
+function pannelloCoppia(nome, v, prog) {
+  if (!nome) return h('p', { class: 'muted' }, 'Scegli una coppia: vedi le sue partite, gli orari e contro chi può giocare dopo.');
+  const mie = prog.voci.filter((w) => w.x.a === nome || w.x.b === nome);
+  const fatte = mie.filter((w) => w.x.punti_a != null && !w.x.passa_da_sola);
+  const daFare = mie.filter((w) => w.x.punti_a == null && !w.x.passa_da_sola);
+  const pezzi = [];
+  for (const g of (v.gironi || [])) { const c = (g.classifica || []).find((r) => r.nome === nome);
+    if (c) pezzi.push(h('p', {}, `Girone ${g.nome}: `, h('b', {}, `${c.posizione}° posto`), h('span', { class: 'muted' }, ` · ${c.vinte} vinte, ${c.perse} perse`))); }
+  if (fatte.length) pezzi.push(h('div', { class: 'lista' }, ...fatte.map((w) => { const vinta = (w.x.a === nome) === (w.x.punti_a > w.x.punti_b);
+    return h('p', {}, h('span', { class: vinta ? 'ok' : 'muted' }, vinta ? '✓ Vinta ' : '✗ Persa '), `${w.x.a === nome ? w.x.punti_a : w.x.punti_b}-${w.x.a === nome ? w.x.punti_b : w.x.punti_a} contro ${contro(w, nome)}`, h('span', { class: 'muted' }, ` · ${w.dove}`)); })));
+  const prossima = daFare.find((w) => !w.x.previsto) || daFare[0];
+  if (prossima) {
+    pezzi.push(h('div', { class: 'prossima-partita' }, h('p', { class: 'hand' }, prossima.x.previsto ? 'SE I GIRONI FINISSERO ORA' : 'PROSSIMA PARTITA'),
+      h('p', {}, h('b', {}, `contro ${contro(prossima, nome)}`)), h('p', { class: 'muted' }, [quandoDove(prossima), prossima.dove].filter(Boolean).join(' · '))));
+    const altreGirone = daFare.filter((w) => w !== prossima && w.fase === 'girone');
+    if (altreGirone.length) pezzi.push(h('p', { class: 'muted' }, 'Poi nel girone: ' + altreGirone.map((w) => `${quandoDove(w)} contro ${contro(w, nome)}`).join('; ')));
+    if (prossima.fase === 'finale' || prossima.fase === 'terzo') {
+      const tab = prossima.tab ? ` nel tabellone ${prossima.tab}` : '';
+      const seVince = prossima.fase === 'terzo' ? `3° posto${tab} 🥉`
+        : prossima.poi ? `${quandoDove(prossima.poi)} contro ${contro({ ...prossima.poi, x: { ...prossima.poi.x, [prossima.poi.daA === prossima ? 'a' : 'b']: nome } }, nome)}`
+        : `1° posto${tab} 🏆`;
+      const sePerde = prossima.fase === 'terzo' ? `4° posto${tab}` : prossima.sePerde ? `finale 3° posto (${quandoDove(prossima.sePerde)})` : prossima.turno === 1 ? `2° posto${tab} 🥈` : 'il torneo finisce qui';
+      pezzi.push(h('div', { class: 'se-vince' }, h('p', {}, h('span', { class: 'ok' }, 'Se vince: '), seVince), h('p', {}, h('span', { class: 'muted' }, 'Se perde: '), sePerde)));
+    }
+    if (prossima.fase === 'girone') { const dopo = daFare.find((w) => w.x.previsto);
+      if (dopo) pezzi.push(h('p', { class: 'muted' }, `Dopo i gironi, se la classifica restasse così: ${dopo.dove}, ${quandoDove(dopo)} contro ${contro(dopo, nome)}.`)); }
+  } else if (fatte.length && (v.gironi || []).length && !(v.tabelloni || []).length) pezzi.push(h('p', { class: 'muted' }, 'Gironi finiti: tra poco il tabellone con le prossime partite.'));
+  else if (fatte.length) { const ultima = fatte[fatte.length - 1]; const persa = (ultima.x.a === nome) !== (ultima.x.punti_a > ultima.x.punti_b);
+    pezzi.push(h('p', { class: 'muted' }, persa || ultima.fase === 'terzo' || ultima.turno === 1 ? 'Torneo finito per questa coppia. Grazie di aver giocato!' : 'In attesa della prossima partita.')); }
+  else pezzi.push(h('p', { class: 'muted' }, 'Le partite non sono ancora in programma.'));
+  return h('div', {}, ...pezzi);
+}
+
+function pezziTorneo(v, capo, ricarica, { mio = '' } = {}) {
   const formula = (fase) => (v.evento && (fase === 'girone' ? v.evento.formato_gironi : v.evento.formato_finali)) || 'set21';
   const esito = (x) => x.punti_a == null ? '' : x.set_a && x.set_a.length > 1 ? `${x.punti_a} – ${x.punti_b} (${x.set_a.map((n, k) => `${n}-${x.set_b[k]}`).join(', ')})` : `${x.punti_a} – ${x.punti_b}`;
+  // ogni tabellone (Gold, Silver, Bronze o unico); se non c'è ancora, quello previsto dalla classifica di adesso
+  const reali = v.tabelloni || ((v.finali || []).length ? [{ nome: '', turni: v.finali, terzo_posto: v.terzo_posto, classifica: v.podio || [] }] : []);
+  const previsti = reali.length ? null : tabelloniPrevisti(v);
+  const tabelloni = reali.length ? reali : (previsti || []);
+  const prog = programmaTorneo(v, tabelloni);
+  const evId = (v.evento && v.evento.id) || '';
+  const nomiCoppie = (v.squadre || []).map((s) => s.nome);
   const partita = (x, fase) => {
+    const w = prog.perId.get(x.id) || { x, fase };
     const giocata = x.punti_a != null;
-    const nomi = h('p', {}, h('b', { class: giocata && x.punti_a > x.punti_b ? '' : 'leggero' }, x.a || 'da definire'), ' – ', h('b', { class: giocata && x.punti_b > x.punti_a ? '' : 'leggero' }, x.b || 'da definire'));
+    const info = quandoDove(w) ? h('p', { class: 'muted piccolo' }, quandoDove(w)) : null;
+    const nomi = h('p', {}, etichettaLato(w, 'a'), ' – ', etichettaLato(w, 'b'));
     if (x.passa_da_sola) return h('div', { class: 'riga' }, h('p', {}, h('b', {}, x.a || x.b || 'Chi perde la semifinale'), fase === 'terzo' ? ' è terza senza giocare' : ' passa il turno senza giocare'));
-    if (!capo || !x.a || !x.b) return h('div', { class: 'riga' }, nomi, giocata ? h('p', {}, h('b', {}, esito(x))) : null);
+    if (!capo || !x.a || !x.b || x.previsto) return h('div', { class: 'riga' }, info, nomi, giocata ? h('p', {}, h('b', {}, esito(x))) : null);
     const quanti = formula(fase === 'terzo' ? 'finale' : fase) === 'due_su_tre_15' ? 3 : 1;
     const campi = Array.from({ length: quanti }, (_, k) => [
       h('input', { type: 'number', inputmode: 'numeric', min: '0', max: '99', 'aria-label': `Punti di ${x.a}${quanti > 1 ? `, set ${k + 1}` : ''}`, value: x.set_a && x.set_a[k] != null ? String(x.set_a[k]) : (quanti === 1 && giocata ? String(x.punti_a) : '') }),
@@ -3590,29 +3761,73 @@ function pezziTorneo(v, capo, ricarica) {
       salva.disabled = true;
       try { await api.admin.torneoRisultatoSet(x.id, a, b); toast(a.length ? 'Punteggio salvato.' : 'Punteggio tolto.'); await ricarica(); } catch (e) { errore(e); salva.disabled = false; }
     } }, giocata ? 'Correggi' : 'Salva');
-    return h('div', { class: 'riga' }, nomi, ...campi.map(([ia, ib], k) => h('div', { class: 'punteggio' }, ...[quanti > 1 ? h('span', { class: 'muted' }, `Set ${k + 1}`) : null, ia, h('span', {}, '–'), ib, k === quanti - 1 ? salva : null].filter(Boolean))));
+    return h('div', { class: 'riga' }, info, nomi, ...campi.map(([ia, ib], k) => h('div', { class: 'punteggio' }, ...[quanti > 1 ? h('span', { class: 'muted' }, `Set ${k + 1}`) : null, ia, h('span', {}, '–'), ib, k === quanti - 1 ? salva : null].filter(Boolean))));
   };
   const pezzi = [];
-  // ogni tabellone (Gold, Silver, Bronze o unico): podio e classifica finale, poi i turni dalla finale in giù
-  const tabelloni = v.tabelloni || ((v.finali || []).length ? [{ nome: '', turni: v.finali, terzo_posto: v.terzo_posto, classifica: v.podio || [] }] : []);
+  if (!prog.voci.length) return pezzi;
+
+  // segui una coppia (si ricorda la scelta; all'inizio prova a trovare la tua dal cognome)
+  let seguita = '';
+  try { seguita = localStorage.getItem('mba-coppia:' + evId) || ''; } catch (e) { /* niente */ }
+  if (!nomiCoppie.includes(seguita)) seguita = '';
+  if (!seguita && mio) { const re = new RegExp(`\\b${String(mio).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i'); const trovate = nomiCoppie.filter((n) => re.test(n)); if (trovate.length === 1) seguita = trovate[0]; }
+  const contenitore = h('div', { class: 'programma-torneo' });
+  const pannello = h('div', {});
+  const evidenzia = () => { contenitore.querySelectorAll('[data-coppia]').forEach((el) => el.classList.toggle('seguita', !!seguita && el.dataset.coppia === seguita)); pannello.replaceChildren(pannelloCoppia(seguita, v, prog)); };
+  const sel = h('select', { 'aria-label': 'Coppia da seguire' }, h('option', { value: '' }, 'Scegli la coppia'), ...[...nomiCoppie].sort((a, b) => a.localeCompare(b)).map((n) => h('option', { value: n, selected: n === seguita ? true : null }, n)));
+  sel.addEventListener('change', () => { seguita = sel.value; try { localStorage.setItem('mba-coppia:' + evId, seguita); } catch (e) { /* niente */ } evidenzia(); });
+  if (nomiCoppie.length) contenitore.append(h('section', { class: 'card segui-coppia' }, h('p', { class: 'hand' }, 'SEGUI UNA COPPIA'), sel, pannello));
+
+  // a seguire: le prossime partite in ordine
+  const prossime = prog.voci.filter((w) => w.n && w.x.punti_a == null).slice(0, 6);
+  if (prossime.length) contenitore.append(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'A SEGUIRE'),
+    prog.orari ? h('p', { class: 'muted piccolo' }, 'Orari e campi sono indicativi: si aggiornano mentre si gioca.') : null,
+    h('div', { class: 'lista' }, ...prossime.map((w) => rigaProgramma(w, true)))));
+
+  const gironiAperti = (v.gironi || []).some((g) => (g.partite || []).some((x) => x.punti_a == null));
+  const pezziGironi = (v.gironi || []).map((g) => h('section', { class: 'card' }, h('p', { class: 'hand' }, `GIRONE ${g.nome}`),
+    h('div', { class: 'lista' }, ...(g.classifica || []).map((c) => h('p', {}, `${c.posizione}. `, h('b', { 'data-coppia': c.nome, class: 'coppia-nome' }, c.nome), h('span', { class: 'muted' }, ` · ${c.vinte} vinte, ${c.perse} perse · ${c.fatti - c.subiti >= 0 ? '+' : ''}${c.fatti - c.subiti} punti`)))),
+    h('p', { class: 'hand' }, 'PARTITE'), h('p', { class: 'muted' }, FORMULE_PARTITA[formula('girone')]),
+    h('div', { class: 'lista' }, ...prog.voci.filter((w) => w.fase === 'girone' && w.dove === `Girone ${g.nome}`).map((w) => partita(w.x, 'girone')))));
   const MEDAGLIE = { 1: '🥇', 2: '🥈', 3: '🥉' };
+  const pezziTab = [];
   for (const t of tabelloni) {
     const titolo = t.nome ? `TABELLONE ${t.nome.toUpperCase()}` : 'TABELLONE FINALE';
     const cl = t.classifica || [];
-    if (cl.some((c) => c.posto <= 3)) pezzi.push(h('section', { class: 'card oro' }, h('p', { class: 'hand' }, t.nome ? `PODIO ${t.nome.toUpperCase()}` : 'PODIO'),
+    if (cl.some((c) => c.posto <= 3)) pezziTab.push(h('section', { class: 'card oro' }, h('p', { class: 'hand' }, t.nome ? `PODIO ${t.nome.toUpperCase()}` : 'PODIO'),
       ...cl.filter((c) => c.posto <= 4).map((c) => h('div', { class: 'row' }, h('span', {}, `${MEDAGLIE[c.posto] || ''} ${c.posto}° posto`), h('b', {}, c.nome))),
       linkInstagram(), cl.some((c) => c.posto > 4) ? h('details', { class: 'fase' }, h('summary', {}, 'Classifica finale completa'),
         ...cl.map((c) => h('div', { class: 'row' }, h('span', {}, `${c.posto}°${cl.filter((x) => x.posto === c.posto).length > 1 ? ' a pari merito' : ''}`), h('b', {}, c.nome)))) : null));
-    (t.turni || []).forEach((f, k) => {
-      pezzi.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, `${t.nome ? t.nome.toUpperCase() + ' · ' : ''}${f.nome.toUpperCase()}`), k === 0 ? h('p', { class: 'muted' }, `${titolo} · ${FORMULE_PARTITA[formula('finale')]}`) : null,
-        h('div', { class: 'lista' }, ...(f.partite || []).map((x) => partita(x, 'finale')))));
-      if (f.turno === 1 && t.terzo_posto) pezzi.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, `${t.nome ? t.nome.toUpperCase() + ' · ' : ''}FINALE 3° E 4° POSTO`), h('div', { class: 'lista' }, partita(t.terzo_posto, 'terzo'))));
+    pezziTab.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, titolo + (t.previsto ? ' · PREVISTO' : '')),
+      t.previsto ? h('p', { class: 'muted' }, gironiAperti ? 'Come sarebbe se i gironi finissero adesso: cambia a ogni risultato.' : 'Gironi finiti: questo è il tabellone che sta per partire.') : h('p', { class: 'muted' }, FORMULE_PARTITA[formula('finale')]),
+      alberoTabellone(t, prog)));
+    // il responsabile scrive i punteggi turno per turno
+    if (capo && !t.previsto) (t.turni || []).forEach((f) => {
+      pezziTab.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, `PUNTEGGI · ${t.nome ? t.nome.toUpperCase() + ' · ' : ''}${f.nome.toUpperCase()}`), h('div', { class: 'lista' }, ...(f.partite || []).map((x) => partita(x, 'finale')))));
+      if (f.turno === 1 && t.terzo_posto) pezziTab.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, `PUNTEGGI · ${t.nome ? t.nome.toUpperCase() + ' · ' : ''}FINALE 3° E 4° POSTO`), h('div', { class: 'lista' }, partita(t.terzo_posto, 'terzo'))));
     });
   }
-  for (const g of (v.gironi || [])) pezzi.push(h('section', { class: 'card' }, h('p', { class: 'hand' }, `GIRONE ${g.nome}`),
-    h('div', { class: 'lista' }, ...(g.classifica || []).map((c) => h('p', {}, `${c.posizione}. `, h('b', {}, c.nome), h('span', { class: 'muted' }, ` · ${c.vinte} vinte, ${c.perse} perse · ${c.fatti - c.subiti >= 0 ? '+' : ''}${c.fatti - c.subiti} punti`)))),
-    h('p', { class: 'hand' }, 'PARTITE'), h('p', { class: 'muted' }, FORMULE_PARTITA[formula('girone')]), h('div', { class: 'lista' }, ...(g.partite || []).map((x) => partita(x, 'girone')))));
+  // durante i gironi prima i gironi, poi il tabellone previsto; dopo, prima il tabellone
+  contenitore.append(...(gironiAperti ? [...pezziGironi, ...pezziTab] : [...pezziTab, ...pezziGironi]));
+  evidenzia();
+  pezzi.push(contenitore);
   return pezzi;
+}
+
+// Numeri del lancio: quanti iscritti sono entrati nell'app (solo il responsabile).
+function schedaIngressiApp() {
+  const zona = h('div', {});
+  api.admin.ingressiApp().then((d) => {
+    if (!d || !d.attivi) return;
+    const pct = Math.round(100 * d.dentro / d.attivi);
+    const giorni = (d.giorni || []).slice(-7), alto = Math.max(1, ...giorni.map((g) => g.entrati));
+    zona.replaceChildren(piega({ titolo: `NELL'APP: ${d.dentro} SU ${d.attivi}`, chiave: 'ingressi-app', aperta: true, nota: `${pct}%` },
+      h('div', { class: 'barra-app', role: 'img', 'aria-label': `${pct} per cento degli iscritti è entrato nell'app` }, h('span', { style: `width:${pct}%` })),
+      h('div', { class: 'numeri' }, h('div', {}, h('b', {}, String(d.oggi)), 'oggi'), h('div', {}, h('b', {}, String(d.ieri)), 'ieri'), h('div', {}, h('b', {}, String(d.settimana)), 'in 7 giorni')),
+      h('div', { class: 'giorni-app' }, ...giorni.map((g) => h('div', {}, h('span', { class: 'colonna', style: `height:${Math.round(44 * g.entrati / alto) + 2}px` }), h('b', {}, String(g.entrati)), h('small', {}, new Date(g.giorno + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short' }))))),
+      h('p', { class: 'muted' }, [`Mancano ${d.attivi - d.dentro} iscritti con l'abbonamento attivo`, Object.entries(d.sedi || {}).map(([k, s]) => `${SEDI[k] || k}: ${s.dentro} su ${s.attivi}`).join(' · '), `Buoni di benvenuto: ${d.buoni_dati} dati, ${d.buoni_usati} usati`, `Hanno aperto l'app negli ultimi 7 giorni: ${d.aperta_7_giorni}`].join('. ') + '.')));
+  }).catch((e) => console.error(e));
+  return zona;
 }
 
 // Il responsabile: coppie, gironi, tabellone e punteggi di un torneo.
@@ -3651,18 +3866,10 @@ async function adminTabellone(box, ev, indietro) {
     crea = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'GIRONI'), h('p', { class: 'muted' }, 'Dentro un girone tutte le coppie si incontrano; poi le migliori vanno al tabellone finale. I gironi li componi tu, oppure li sorteggia l\'app.'), campo('Quanti gironi', quanti), aMano, zonaMano, gironi, v.squadre.length <= 64 ? diretta : null);
   } else if (haGironi && !haFinali) {
     // schemi: ogni tabellone prende alcune posizioni di ogni girone
-    const piu = Math.max(...v.gironi.map((g) => g.classifica.length));
-    const SCHEMI = [
-      ['gsb', 'Gold le 1ª, Silver le 2ª, Bronze le 3ª', [['Gold', 1, 1], ['Silver', 2, 2], ['Bronze', 3, 3]]],
-      ['gsb4', 'Gold le 1ª, Silver le 2ª, Bronze le 3ª e 4ª', [['Gold', 1, 1], ['Silver', 2, 2], ['Bronze', 3, 4]]],
-      ['gs', 'Gold le 1ª, Silver le 2ª', [['Gold', 1, 1], ['Silver', 2, 2]]],
-      ['gs2', 'Gold le prime 2, Silver la 3ª e 4ª', [['Gold', 1, 2], ['Silver', 3, 4]]],
-      ['gsb2', 'Gold le prime 2, Silver le 3ª, Bronze le 4ª', [['Gold', 1, 2], ['Silver', 3, 3], ['Bronze', 4, 4]]],
-      ...[1, 2, 3, 4].map((n) => [`u${n}`, n === 1 ? 'Un tabellone solo con le 1ª di ogni girone' : `Un tabellone solo con le prime ${n} di ogni girone`, [['', 1, n]]])]
-      .filter(([, , t]) => t.every(([, da, a]) => da <= piu && (t.length === 1 || a <= piu || da === Math.min(a, piu)) && v.gironi.reduce((n, g) => n + g.classifica.filter((c) => c.posizione >= da && c.posizione <= a).length, 0) >= 2))
-      .filter(([, , t], i, tutti) => { const firma = (x) => x.map(([n, da, a]) => `${n}${da}-${Math.min(a, piu)}`).join(); return tutti.findIndex(([, , y]) => firma(y) === firma(t)) === i; });
+    const SCHEMI = schemiPossibili(v);
     const conta = (da, a) => v.gironi.reduce((n, g) => n + g.classifica.filter((c) => c.posizione >= da && c.posizione <= a).length, 0);
-    const schema = h('select', {}, ...SCHEMI.map(([k, l, t], i) => h('option', { value: k, selected: i === 0 ? true : null }, `${l} · ${t.map(([n, da, a]) => `${n || 'tabellone'} ${conta(da, a)} coppie`).join(', ')}`)));
+    const salvato = SCHEMI.some(([k]) => k === v.evento.schema_tabelloni) ? v.evento.schema_tabelloni : (SCHEMI[0] || [])[0];
+    const schema = h('select', {}, ...SCHEMI.map(([k, l, t]) => h('option', { value: k, selected: k === salvato ? true : null }, `${l} · ${t.map(([n, da, a]) => `${n || 'tabellone'} ${conta(da, a)} coppie`).join(', ')}`)));
     const finali = h('button', { class: 'btn', type: 'button' }, 'Crea i tabelloni finali');
     finali.addEventListener('click', fai(finali, async () => { const t = SCHEMI.find(([k]) => k === schema.value)[2]; for (const [n, da, a] of t) await api.admin.torneoTabellone(ev.id, n, da, a); return t.length; },
       (n) => n === 1 ? 'Tabellone finale fatto.' : `${n} tabelloni fatti.`));
@@ -3673,11 +3880,20 @@ async function adminTabellone(box, ev, indietro) {
   const sceltaFormula = (attuale) => h('select', {}, ...Object.entries(FORMULE_PARTITA).map(([k, l]) => h('option', { value: k, selected: k === (attuale || 'set21') }, l)));
   const fGironi = sceltaFormula(v.evento.formato_gironi), fFinali = sceltaFormula(v.evento.formato_finali);
   const salvaFormula = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Salva la formula'); salvaFormula.addEventListener('click', fai(salvaFormula, () => api.admin.torneoFormato(ev.id, fGironi.value, fFinali.value), 'Formula salvata.'));
+  // programma: campi, minuti a partita e divisione prevista dopo i gironi (per orari indicativi e tabellone previsto)
+  const pCampi = h('select', {}, h('option', { value: '' }, 'Non lo so ancora'), ...Array.from({ length: 12 }, (_, k) => k + 1).map((n) => h('option', { value: n, selected: Number(v.evento.campi) === n ? true : null }, n === 1 ? '1 campo' : `${n} campi`)));
+  const pMinuti = h('select', {}, ...[10, 15, 20, 25, 30, 35, 40, 45, 50, 60].map((n) => h('option', { value: n, selected: (Number(v.evento.minuti_partita) || 20) === n ? true : null }, `${n} minuti`)));
+  const pSchema = h('select', {}, h('option', { value: '' }, 'Lo decido alla fine dei gironi'), ...schemiPossibili(v).map(([k, l]) => h('option', { value: k, selected: v.evento.schema_tabelloni === k ? true : null }, l)));
+  const salvaProg = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Salva il programma');
+  salvaProg.addEventListener('click', fai(salvaProg, () => api.admin.torneoProgramma(ev.id, pCampi.value ? Number(pCampi.value) : null, Number(pMinuti.value), pSchema.value || null), 'Programma salvato: orari e tabellone previsto aggiornati.'));
+  const programma = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROGRAMMA E ORARI'),
+    h('p', { class: 'muted' }, 'Con campi e minuti l\'app calcola l\'orario e il campo indicativi di ogni partita. Con la divisione dopo i gironi mostra subito a tutti il tabellone previsto ("se i gironi finissero ora").'),
+    campo('Campi a disposizione', pCampi), campo('Minuti per partita (compreso il cambio campo)', pMinuti), haFinali ? null : campo('Dopo i gironi', pSchema), salvaProg);
   const formule = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'FORMULA DELLE PARTITE'), campo('Nei gironi', fGironi), campo('Nel tabellone finale', fFinali), salvaFormula, h('p', { class: 'muted' }, 'Si può cambiare finché non ci sono risultati scritti.'));
   const azzera = (cosa, etichetta, domanda) => { const zona = h('span', {}); const apri = h('button', { class: 'link', type: 'button' }, etichetta);
     apri.addEventListener('click', () => { const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Sì, togli'); si.addEventListener('click', fai(si, () => api.admin.torneoAzzera(ev.id, cosa), 'Fatto.')); zona.replaceChildren(h('span', { class: 'muted' }, domanda + ' '), si); }); zona.append(apri); return zona; };
   box.replaceChildren(...[h('button', { class: 'link', type: 'button', onclick: indietro }, '‹ Indietro'), h('h2', {}, ev.nome),
-    formule, crea, ...pezziTorneo(v, true, ricarica),
+    formule, programma, crea, ...pezziTorneo(v, true, ricarica),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, `COPPIE (${v.squadre.length})`),
       v.squadre.length ? h('div', { class: 'lista' }, ...v.squadre.map(rigaCoppia)) : h('p', { class: 'muted' }, 'Ancora nessuna coppia. Prendile dagli iscritti al torneo, poi correggi a mano se serve.'),
       !v.squadre.length ? importa : null, fatto ? null : h('div', { class: 'azione' }, campo('Nuova coppia', nuova), aggiungi)),
@@ -3685,7 +3901,7 @@ async function adminTabellone(box, ev, indietro) {
 }
 
 // Gli iscritti: gironi, risultati e albo d'oro dei tornei della scuola.
-function schedaRisultati(gestisce) {
+function schedaRisultati(gestisce, mio = '') {
   const zona = h('div', {});
   (async () => {
     let tornei;
@@ -3698,7 +3914,7 @@ function schedaRisultati(gestisce) {
       gestisce ? h('button', { class: x.vuoto ? 'btn vuoto piccolo' : 'link', type: 'button', onclick: () => adminTabellone(corpo, { id: x.id, nome: x.nome }, elenco).catch(errore) }, x.vuoto ? 'Prepara gironi e tabellone' : 'Gestisci: coppie, formula e punteggi') : null))));
     const apri = async (x) => {
       corpo.replaceChildren(h('p', { class: 'muted' }, 'Carico…'));
-      try { const v = await api.torneo(x.id); const pezzi = pezziTorneo(v, false, () => apri(x));
+      try { const v = await api.torneo(x.id); const pezzi = pezziTorneo(v, false, () => apri(x), { mio });
         corpo.replaceChildren(h('button', { class: 'link', type: 'button', onclick: elenco }, '‹ Tutti i tornei'), h('h2', {}, x.nome), ...(pezzi.length ? pezzi : [h('p', { class: 'muted' }, 'Il tabellone non è ancora pronto.')]),
           h('button', { class: 'link', type: 'button', onclick: () => apri(x) }, 'Aggiorna i risultati')); }
       catch (e) { errore(e); elenco(); }
@@ -3858,7 +4074,7 @@ async function adminSolleciti(box) {
   const prove = h('div', {});
   box.replaceChildren(h('section', { class: 'card' }, h('p', { class: 'hand' }, 'SOLLECITI'),
     h('p', { class: 'muted' }, 'Tutte le persone da ricontattare, in un posto solo. Ogni pulsante apre WhatsApp con il messaggio pronto: lo mandi tu. Dopo l\'invio vedi quando hai già sollecitato.')),
-    schedaSenzaApp(), schedaEarlyDaFare(), schedaCertificatiDaSollecitare(), prove);
+    schedaIngressiApp(), schedaSenzaApp(), schedaEarlyDaFare(), schedaCertificatiDaSollecitare(), prove);
   api.admin.nuovi().then((righe) => { const c = schedaProveNonProseguite(righe || []); if (c) prove.replaceChildren(c); }).catch((e) => console.error(e));
 }
 
@@ -5140,7 +5356,7 @@ async function adminOggi(box) {
   const voci = (d.voci || []).filter((v) => v.tipo !== 'compiti_miei' && v.tipo !== 'compiti_squadra');
   const riep = h('button', { class: 'link', type: 'button' }, mia.riepilogo ? 'Non mandarmi più il riepilogo delle 7:30' : 'Mandami ogni mattina alle 7:30 questo riepilogo via email');
   riep.addEventListener('click', async () => { riep.disabled = true; try { await api.impostaRiepilogo(!mia.riepilogo); toast(mia.riepilogo ? 'Riepilogo spento.' : 'Riepilogo acceso: arriva ogni mattina alle 7:30.'); await adminOggi(box); } catch (e) { errore(e); riep.disabled = false; } });
-  box.replaceChildren(manca, schedaChiusure(), compiti, h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
+  box.replaceChildren(manca, schedaChiusure(), schedaIngressiApp(), compiti, h('section', { class: 'card' }, h('p', { class: 'hand' }, 'OGGI TOCCA A TE'),
     h('p', { class: 'muted' }, giornoLungo(d.oggi)),
     voci.length ? h('div', { class: 'lista' }, ...voci.map((v) => {
       const dentro = [h('b', {}, `${v.urgente ? '❗ ' : ''}${v.titolo}`), v.testo ? h('p', { class: 'muted' }, v.testo) : null,
