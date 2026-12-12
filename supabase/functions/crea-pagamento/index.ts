@@ -177,6 +177,15 @@ Deno.serve(async (req) => {
         }
       }
     }
+    // Nuova iscrizione (in unica soluzione) e Pak 11: anche qui i buoni in euro si scalano da soli.
+    if ((tipo === "proposta" && !a_rate) || tipo === "pak11") {
+      const { data: buoni } = await utente.rpc("buoni_scalabili", { prezzo });
+      if (buoni && Number(buoni.sconto) > 0 && Array.isArray(buoni.ids) && buoni.ids.length) {
+        prezzo = Math.round((prezzo - Number(buoni.sconto)) * 100) / 100;
+        descrizione += ` - buono di ${Number(buoni.sconto)} euro già scalato`;
+        meta = { ...meta, buoni: buoni.ids.join(","), buono_sconto: String(Number(buoni.sconto)) };
+      }
+    }
     if (!(prezzo > 0)) return json(req, { error: "Prezzo non valido: scrivi alla segreteria." }, 500);
     meta.prezzo = String(prezzo);
 
