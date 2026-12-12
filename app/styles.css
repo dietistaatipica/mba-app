@@ -543,3 +543,8 @@ body{background:var(--fondo) linear-gradient(180deg,rgba(136,185,241,.22),rgba(1
 .avviso-evidenza .hand{color:#f9db8f}
 .avviso-evidenza p{color:#fff}
 .avviso-evidenza{margin-bottom:14px}
+/* Tastiera aperta: il menu in basso si nasconde */
+body.con-menu-basso.tastiera .menu-casa{display:none}
+/* Buono di benvenuto */
+.buono-benvenuto{border:2px solid #f9db8f}
+.passi-buono{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px}

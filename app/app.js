@@ -459,7 +459,7 @@ function apiDemo() {
     demoTorneo.finali = []; demoTorneo.podio = []; demoTorneo.terzo_posto = null; demoClassifica(); return n; };
   let demoSocio = null; const demoFotoSoci = {}; const demoBacheca = [{ id: 'b1', tipo: 'foto', testo: 'Finale del torneo di novembre!', url: demoFoto('#fef18c', 'Foto di esempio'), creato_il: new Date(Date.now() - 2 * 36e5).toISOString(), autore: 'Luca C.', mio: false, segnalato_da_me: false, segnalazioni: 0, nascosto: false },
     { id: 'b2', tipo: 'foto', testo: 'Gruppo del martedì sera', url: demoFoto('#9ad1d4', 'Foto di esempio'), creato_il: new Date(Date.now() - 26 * 36e5).toISOString(), autore: 'Sara B.', mio: false, segnalato_da_me: false, segnalazioni: 3, nascosto: true }];
-  let demoRate = []; const demoPremi = [{ id: 'p1', tipo: 'buono_euro', importo: 10, nome: 'Buono da 10 euro', descrizione: 'Secondo posto al torneo di novembre', scade_il: '2027-08-31' }];
+  let demoRate = []; const demoPremi = [{ id: 'p0', tipo: 'buono_euro', importo: 5, nome: 'Buono da 5 euro', descrizione: 'Regalo di benvenuto nell\'app: 5 euro in meno sul Torneo di Natale o sul rinnovo early bird, pagando dall\'app (uno dei due)', scade_il: '2027-08-31' }, { id: 'p1', tipo: 'buono_euro', importo: 10, nome: 'Buono da 10 euro', descrizione: 'Secondo posto al torneo di novembre', scade_il: '2027-08-31' }];
   const pianoDemo = (listino, metodo) => { if (listino < 200) return { possibile: false, motivo: 'Sotto i 200 euro si paga in un\'unica soluzione' };
     const pct = metodo === 'sepa' ? 3 : 6, tot = Math.round(listino * (100 + pct)) / 100, parti = listino > 400 ? [40, 35, 25] : [60, 40], date = [null, '2027-03-03', '2027-04-13'];
     return { possibile: true, listino, maggiorazione: pct, totale: tot, rate: parti.map((q, k) => ({ numero: k + 1, importo: Math.round(tot * q) / 100, scade_il: date[k] })) }; };
@@ -1121,7 +1121,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '77 del 12 dicembre';
+const VERSIONE = '78 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1545,7 +1545,7 @@ async function vistaCasa(daIscritto = false) {
           h('p', { class: 'muted' }, pak && pak.attivo ? 'Hai il Pak 11: i tuoi ingressi li trovi qui sopra.' : 'Se hai lo stagionale o il Pak 11, il tuo abbonamento copre già il secondo quadrimestre.'))];
     const ricarica = () => vistaCasa(daIscritto);
     const parti = {
-      corsi: [...allenamenti, avvisoDatiMancanti(), schedaPak(pak, ricarica, offerta), schede, schedaRate(rate, ricarica), schedaCertificato(cert, ricarica), schedaTesseraAsi(tesseraAsi)],
+      corsi: [...allenamenti, schedaBuonoBenvenuto(), avvisoDatiMancanti(), schedaPak(pak, ricarica, offerta), schede, schedaRate(rate, ricarica), schedaCertificato(cert, ricarica), schedaTesseraAsi(tesseraAsi)],
       tornei: [schedaDiretta(), ...schedeEventi(eventi, io, ricarica),
         evento ? h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROSSIMO EVENTO'), h('h2', {}, evento.titolo), evento.testo ? h('p', {}, evento.testo) : null,
           h('a', { class: 'btn', href: evento.link, target: '_blank', rel: 'noopener' }, 'Iscriviti al torneo')) : null,
@@ -1558,9 +1558,9 @@ async function vistaCasa(daIscritto = false) {
         schedaNotifiche(), linkFaq()] };
     if (!PARTI_CASA[parteCasa]) parteCasa = 'corsi';
     const corpo = h('div', { class: 'parte-casa' });
-    const mostraParte = (k, daStoria = false) => { if (!daStoria && parteCasa !== k) { const prima = parteCasa; ricorda(() => { mostraParte(prima, true); menuCasa.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === PARTI_CASA[prima]))); }); } parteCasa = k; corpo.replaceChildren(...parti[k].flat().filter(Boolean)); };
+    const mostraParte = (k, daStoria = false) => { if (!daStoria && parteCasa !== k) { const prima = parteCasa; ricorda(() => { mostraParte(prima, true); menuCasa.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === PARTI_CASA[prima]))); }); } const cambia = parteCasa !== k; parteCasa = k; corpo.replaceChildren(...parti[k].flat().filter(Boolean)); if (cambia && corpo.isConnected) window.scrollTo({ top: 0 }); };
     mostraParte(parteCasa);
-    const menuCasa = h('nav', { class: 'menu-casa', 'aria-label': 'Sezioni' }, scelta(PARTI_CASA, parteCasa, (k) => { mostraParte(k); if (menuCasa.getBoundingClientRect().top < 0) corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 'Sezioni'));
+    const menuCasa = h('nav', { class: 'menu-casa', 'aria-label': 'Sezioni' }, scelta(PARTI_CASA, parteCasa, (k) => { mostraParte(k); }, 'Sezioni'));
     const mioAvatar = avatar(io.nome, io.cognome, null, 52);
     api.miaFoto().then(async (f) => { if (f && f.percorso) { const l = await api.linkFotoProfilo([f.percorso]); if (l[f.percorso]) metti(mioAvatar, l[f.percorso]); } }).catch(() => {});
     mostra(h('div', { class: 'hero corta' }, h('div', { class: 'hero-riga' }, mioAvatar, h('div', {}, h('p', { class: 'brand' }, 'MUTINA BEACH ACADEMY'), h('h1', {}, `Ciao ${io.nome}`),
@@ -1570,6 +1570,10 @@ async function vistaCasa(daIscritto = false) {
       ruolo === 'admin' ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna all\'area responsabile') : null,
       ruolo === 'coach' ? h('button', { class: 'link', type: 'button', onclick: () => vistaCasa() }, 'Torna alle mie lezioni') : null, esci);
     document.body.classList.add('con-menu-basso');
+    if (!window.__tastieraMenu) { window.__tastieraMenu = true;
+      const campi = 'input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select';
+      document.addEventListener('focusin', (ev) => { if (ev.target.matches && ev.target.matches(campi)) document.body.classList.add('tastiera'); });
+      document.addEventListener('focusout', () => setTimeout(() => { if (!(document.activeElement && document.activeElement.matches && document.activeElement.matches(campi))) document.body.classList.remove('tastiera'); }, 50)); }
     if (ricontrolli > 0 && inRegistrazione()) { ricontrolli--; setTimeout(() => { if (inRegistrazione()) vistaCasa(daIscritto); }, 5000); }
   } catch (e) { errore(e); vistaAccesso(); }
 }
@@ -3739,6 +3743,24 @@ function schedaMieiDati({ completati, titolo } = {}) {
       salva);
   };
   api.mieiDati().then(disegna).catch((e) => { console.error(e); zona.remove(); });
+  return zona;
+}
+
+// Il buono di benvenuto (5 euro): spiegato chiaro, con i due modi di usarlo.
+function schedaBuonoBenvenuto() {
+  const zona = h('div', {});
+  api.premi().then((d) => {
+    const b = ((d && d.premi) || []).find((x) => x.tipo === 'buono_euro' && /Torneo di Natale/.test(x.descrizione || ''));
+    if (!b) return;
+    const vai = (parte) => { const t = [...document.querySelectorAll('.menu-casa button')].find((x) => x.textContent === PARTI_CASA[parte]); if (t) t.click(); };
+    zona.replaceChildren(h('section', { class: 'card buono-benvenuto' }, h('p', { class: 'hand' }, `🎁 HAI ${euro(b.importo)} DI REGALO`),
+      h('p', {}, 'Non devi fare niente: lo sconto si scala da solo quando paghi qui nell\'app. Puoi usarlo una volta, scegli tu dove:'),
+      h('ol', { class: 'passi-buono' },
+        h('li', {}, h('b', {}, 'Torneo di Natale: '), `in Tornei tocca Iscriviti, poi "Paga con carta". Paghi ${euro(25 - Number(b.importo))} invece di 25 €.`),
+        h('li', {}, h('b', {}, 'Rinnovo early bird: '), 'qui sotto tocca "Rinnova ora" e paga in un\'unica soluzione (carta o addebito sul conto). Il buono è già scalato dal prezzo.')),
+      h('p', { class: 'muted' }, 'Non vale pagando a rate, con bonifico o in sede.'),
+      h('button', { class: 'btn', type: 'button', onclick: () => vai('tornei') }, 'Usalo sul torneo')));
+  }).catch((e) => console.error(e));
   return zona;
 }
 
