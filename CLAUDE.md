@@ -80,7 +80,7 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 
 - Chi entra nell'app entro il 20/12/2026 riceve un buono da 5 € (crediti, codice `BENVENUTO`), uno a testa.
 - Si usa una volta: sul rinnovo pagato in app in unica soluzione (anche early bird) oppure sulla quota di un torneo pagata con la carta in app (`buoni_scalabili_evento`, solo il buono di benvenuto). Il webhook Stripe lo segna usato.
-- Dal 12/12/2026 il Torneo di Natale si iscrive e si paga dall'app (niente più link Tally).
+- Torneo di Natale: ci si iscrive con il modulo Tally (che resta aperto) oppure dall'app; nell'app il pulsante non porta più a Tally, così si paga in app e scatta il buono.
 
 ## Prima di consegnare una modifica
 

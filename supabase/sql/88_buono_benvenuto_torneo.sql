@@ -34,5 +34,5 @@ end $$;
 revoke execute on function buoni_scalabili_evento(numeric) from public, anon;
 grant execute on function buoni_scalabili_evento(numeric) to authenticated;
 
--- 3. Torneo di Natale: ci si iscrive e si paga dall'app (non piu' dal modulo Tally). Chi e' gia' iscritto resta iscritto.
+-- 3. Torneo di Natale: il modulo Tally resta aperto per chi non usa l'app; dentro l'app ci si iscrive e si paga in app (cosi' scatta il buono). Chi e' gia' iscritto resta iscritto.
 update eventi set link_esterno = null where id = '9b707c4a-b5c9-4649-a72e-43059bce86f3';
