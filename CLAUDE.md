@@ -82,6 +82,10 @@ Dal 7/12/2026 Lorena ha chiesto che le modifiche vadano online **senza chiederle
 - Si usa una volta: sul rinnovo pagato in app in unica soluzione (anche early bird) oppure sulla quota di un torneo pagata con la carta in app (`buoni_scalabili_evento`, solo il buono di benvenuto). Il webhook Stripe lo segna usato.
 - Torneo di Natale: ci si iscrive con il modulo Tally (che resta aperto) oppure dall'app; nell'app il pulsante non porta più a Tally, così si paga in app e scatta il buono.
 
+## Avviso in evidenza
+
+- Il responsabile lo scrive in Promo → "Avviso in evidenza" (titolo, testo, scadenza). Sta nella tabella `testi` (`avviso_titolo`, `avviso_testo`, `avviso_fino_al`) e si vede in cima alle aree iscritto, allenatore, responsabile e nuovi fino alla scadenza.
+
 ## Prima di consegnare una modifica
 
 - Controlla la sintassi: `node --check app/app.js`.
