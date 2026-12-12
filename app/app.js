@@ -407,6 +407,7 @@ function apiVera() {
       async torneoRisultato(partita, a, b) { ok(await sb.rpc('torneo_risultato', { partita, a, b })); },
       async torneoRisultatoSet(partita, a, b) { ok(await sb.rpc('torneo_risultato_set', { partita, a, b })); },
       async torneoFormato(evento, gironi, finali) { ok(await sb.rpc('torneo_formato', { evento, gironi, finali })); },
+      async torneoMostraPartite(evento, si) { ok(await sb.rpc('torneo_mostra_partite', { evento, si })); },
       async torneoProgramma(evento, campi, minuti, schema) { ok(await sb.rpc('torneo_programma', { evento, campi_dati: campi, minuti, schema })); },
       async ingressiApp() { return ok(await sb.rpc('ingressi_app')); },
       async torneoGironiScelti(evento, scelte) { return ok(await sb.rpc('torneo_crea_gironi_scelti', { evento, scelte })); },
@@ -444,7 +445,7 @@ function apiDemo() {
   let dentro = false, pagato = false, fipav = null, ruolo = 'iscritto', demoNuovo = null; const demoPak = new Set(); const demoProfilo = { taglia: null, club: null };
   const demoFoto = (colore, scritta) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${colore}"/><circle cx="310" cy="70" r="34" fill="#fff" opacity=".7"/><text x="200" y="165" font-family="Arial" font-size="24" font-weight="bold" text-anchor="middle" fill="#343755">${scritta}</text></svg>`);
   const dp = (id, a, b, pa, pb, turno = 1) => ({ id, turno, a, b, punti_a: pa, punti_b: pb });
-  const demoTorneo = { evento: { id: 'e1', nome: 'Torneo Misto della Befana', formato_gironi: 'set21', formato_finali: 'set21', campi: 2, minuti_partita: 20, schema_tabelloni: 'u2', inizia: new Date(Date.now() + 12 * 864e5).toISOString() },
+  const demoTorneo = { evento: { id: 'e1', nome: 'Torneo Misto della Befana', formato_gironi: 'set21', formato_finali: 'set21', campi: 2, minuti_partita: 20, schema_tabelloni: 'u2', partite_visibili: true, inizia: new Date(Date.now() + 12 * 864e5).toISOString() },
     squadre: ['Rossi G. / Conti L.', 'Bianchi S. / Serra M.', 'Ferri M. / Galli P.', 'Greco E. / Marini D.', 'Riva C. / Villa A.', 'Neri F. / Costa T.'].map((nome, k) => ({ id: 's' + k, nome, girone: k < 3 ? 'A' : 'B' })),
     gironi: [{ nome: 'A', classifica: [{ posizione: 1, nome: 'Rossi G. / Conti L.', giocate: 2, vinte: 2, perse: 0, fatti: 42, subiti: 31 }, { posizione: 2, nome: 'Ferri M. / Galli P.', giocate: 1, vinte: 0, perse: 1, fatti: 15, subiti: 21 }, { posizione: 3, nome: 'Bianchi S. / Serra M.', giocate: 1, vinte: 0, perse: 1, fatti: 16, subiti: 21 }],
         partite: [dp('m1', 'Rossi G. / Conti L.', 'Bianchi S. / Serra M.', 21, 16), dp('m2', 'Rossi G. / Conti L.', 'Ferri M. / Galli P.', 21, 15), dp('m3', 'Bianchi S. / Serra M.', 'Ferri M. / Galli P.', null, null)] },
@@ -1043,6 +1044,7 @@ function apiDemo() {
           for (const f of demoTorneo.finali) for (const x of f.partite) if (x.id === id) { x.punti_a = a; x.punti_b = b; const fin = demoTorneo.finali[1].partite[0]; const v = a > b ? x.a : x.b;
             if (f.turno === 2) { if (x.posto === 1) fin.a = v; else fin.b = v; } else demoTorneo.podio = [{ posto: 1, nome: v }, { posto: 2, nome: a > b ? x.b : x.a }].concat(demoTorneo.podio.filter((y) => y.posto >= 3)); } },
         async torneoFormato(_e, g, f) { demoTorneo.evento.formato_gironi = g; demoTorneo.evento.formato_finali = f; },
+        async torneoMostraPartite(_e, si) { demoTorneo.evento.partite_visibili = !!si; },
         async torneoProgramma(_e, campi, minuti, schema) { Object.assign(demoTorneo.evento, { campi, minuti_partita: minuti, schema_tabelloni: schema }); },
         async ingressiApp() { const giorni = Array.from({ length: 14 }, (_, k) => ({ giorno: dataISO(new Date(Date.now() - (13 - k) * 864e5)), entrati: k < 12 ? (k % 3) : [21, 9][k - 12] }));
           return { attivi: 292, dentro: 48, oggi: 9, ieri: 21, settimana: 37, aperta_7_giorni: 41, sedi: { modena: { attivi: 249, dentro: 40 }, mantova: { attivi: 43, dentro: 8 } }, giorni, buoni_dati: 48, buoni_usati: 6 }; },
@@ -1130,7 +1132,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '81 del 12 dicembre';
+const VERSIONE = '82 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -3766,6 +3768,8 @@ function pezziTorneo(v, capo, ricarica, { mio = '' } = {}) {
     return h('div', { class: 'riga' }, info, nomi, ...campi.map(([ia, ib], k) => h('div', { class: 'punteggio' }, ...[quanti > 1 ? h('span', { class: 'muted' }, `Set ${k + 1}`) : null, ia, h('span', {}, '–'), ib, k === quanti - 1 ? salva : null].filter(Boolean))));
   };
   const pezzi = [];
+  if (v.nascoste) return [h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PARTITE IN ARRIVO'), h('p', { class: 'muted' }, 'Gironi, partite e orari compaiono qui appena lo staff li pubblica.'),
+    (v.squadre || []).length ? h('p', { class: 'muted' }, `Coppie iscritte: ${v.squadre.length}.`) : null)];
   if (!prog.voci.length) return pezzi;
 
   // segui una coppia (si ricorda la scelta; all'inizio prova a trovare la tua dal cognome)
@@ -3888,6 +3892,11 @@ async function adminTabellone(box, ev, indietro) {
   const pSchema = h('select', {}, h('option', { value: '' }, 'Lo decido alla fine dei gironi'), ...schemiPossibili(v).map(([k, l]) => h('option', { value: k, selected: v.evento.schema_tabelloni === k ? true : null }, l)));
   const salvaProg = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Salva il programma');
   salvaProg.addEventListener('click', fai(salvaProg, () => api.admin.torneoProgramma(ev.id, pCampi.value ? Number(pCampi.value) : null, Number(pMinuti.value), pSchema.value || null), 'Programma salvato: orari e tabellone previsto aggiornati.'));
+  const visibili = !!v.evento.partite_visibili;
+  const mostra = h('button', { class: visibili ? 'btn vuoto piccolo' : 'btn', type: 'button' }, visibili ? 'Nascondi di nuovo le partite' : 'Pubblica le partite: le vedono tutti');
+  mostra.addEventListener('click', fai(mostra, () => api.admin.torneoMostraPartite(ev.id, !visibili), visibili ? 'Partite nascoste agli iscritti.' : 'Partite pubblicate: ora le vedono tutti.'));
+  const pubblica = h('section', { class: 'card' + (visibili ? '' : ' urgente') }, h('p', { class: 'hand' }, visibili ? 'PARTITE PUBBLICATE' : 'PARTITE NASCOSTE AGLI ISCRITTI'),
+    h('p', { class: visibili ? 'muted' : '' }, visibili ? 'Gli iscritti vedono gironi, partite, orari e tabellone.' : 'Gli iscritti vedono solo le coppie iscritte. Quando gironi e programma sono pronti, pubblica.'), mostra);
   const programma = h('section', { class: 'card' }, h('p', { class: 'hand' }, 'PROGRAMMA E ORARI'),
     h('p', { class: 'muted' }, 'Con campi e minuti l\'app calcola l\'orario e il campo indicativi di ogni partita. Con la divisione dopo i gironi mostra subito a tutti il tabellone previsto ("se i gironi finissero ora").'),
     campo('Campi a disposizione', pCampi), campo('Minuti per partita (compreso il cambio campo)', pMinuti), haFinali ? null : campo('Dopo i gironi', pSchema), salvaProg);
@@ -3895,7 +3904,7 @@ async function adminTabellone(box, ev, indietro) {
   const azzera = (cosa, etichetta, domanda) => { const zona = h('span', {}); const apri = h('button', { class: 'link', type: 'button' }, etichetta);
     apri.addEventListener('click', () => { const si = h('button', { class: 'btn vuoto piccolo', type: 'button' }, 'Sì, togli'); si.addEventListener('click', fai(si, () => api.admin.torneoAzzera(ev.id, cosa), 'Fatto.')); zona.replaceChildren(h('span', { class: 'muted' }, domanda + ' '), si); }); zona.append(apri); return zona; };
   box.replaceChildren(...[h('button', { class: 'link', type: 'button', onclick: indietro }, '‹ Indietro'), h('h2', {}, ev.nome),
-    formule, programma, crea, ...pezziTorneo(v, true, ricarica),
+    pubblica, formule, programma, crea, ...pezziTorneo(v, true, ricarica),
     h('section', { class: 'card' }, h('p', { class: 'hand' }, `COPPIE (${v.squadre.length})`),
       v.squadre.length ? h('div', { class: 'lista' }, ...v.squadre.map(rigaCoppia)) : h('p', { class: 'muted' }, 'Ancora nessuna coppia. Prendile dagli iscritti al torneo, poi correggi a mano se serve.'),
       !v.squadre.length ? importa : null, fatto ? null : h('div', { class: 'azione' }, campo('Nuova coppia', nuova), aggiungi)),
