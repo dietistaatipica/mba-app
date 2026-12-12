@@ -231,6 +231,7 @@ function apiVera() {
     async torneo(evento) { return ok(await sb.rpc('torneo_vista', { evento })); },
     async usaCodice(codice) { return ok(await sb.rpc('usa_codice', { codice_dato: codice })); },
     async buoni(prezzo) { return ok(await sb.rpc('buoni_scalabili', { prezzo })); },
+    async buonoEvento(prezzo) { return ok(await sb.rpc('buoni_scalabili_evento', { prezzo })); },
     async fipav() {
       const io = await this.io();
       const [rich, prezzo, testi] = await Promise.all([
@@ -807,6 +808,7 @@ function apiDemo() {
     async premi() { return { premi: ruolo === 'pak' ? [] : demoPremi, codici_amico: ruolo === 'pak' ? [] : [{ codice: 'AMICO-GIULIA', premio: 'Lezione gratuita', usato: 1 }] }; },
     async usaCodice(c) { const k = String(c).toUpperCase().replace(/\s/g, ''); if (k !== 'TORNEO1') throw new Error('Codice non valido: controlla di averlo scritto giusto'); if (demoPremi.some((x) => x.codice === k)) throw new Error('Hai già usato questo codice');
       demoPremi.push({ id: 'p' + Date.now(), tipo: 'lezione_gratuita', nome: 'Lezione gratuita', descrizione: 'Premio torneo di Natale', scade_il: '2027-08-31', codice: k }); return { premio: 'Lezione gratuita' }; },
+    async buonoEvento(prezzo) { return ruolo === 'pak' || !(prezzo > 6) ? { sconto: 0, ids: [] } : { sconto: 5, ids: ['demo-benvenuto'] }; },
     async buoni(prezzo) { const b = ruolo === 'pak' ? [] : demoPremi.filter((x) => x.tipo === 'buono_euro'); const s = b.reduce((n, x) => n + x.importo, 0); return s && s <= prezzo - 1 ? { sconto: s, ids: b.map((x) => x.id) } : { sconto: 0, ids: [] }; },
     async fipav() {
       return { richiesta: fipav, prezzo: 22, bonifico: { intestatario: 'Mutina Beach Academy SSDaRL', iban: 'IT00 X000 0000 0000 0000 0000 000', causale: 'Tesseramento FIPAV 2026/27' } };
@@ -1108,7 +1110,7 @@ const h = (tag, attrs = {}, ...figli) => {
   for (const f of figli.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(String(f)));
   return el;
 };
-const VERSIONE = '75 dell\'11 dicembre';
+const VERSIONE = '76 del 12 dicembre';
 // Chi è dentro vede "Esci" in alto a destra, su ogni pagina.
 let loggato = false;
 // Pulsante "Indietro": l'app si ricorda dove eri (sezioni, schede, aree) e ci torna. Funziona anche il tasto indietro del telefono.
@@ -1244,7 +1246,7 @@ function schedaRinnovo(r, scontoIban, premi) {
     }
     cifra.textContent = euro(prezzo()); paga.disabled = false;
     paga.textContent = `Rinnova ora · ${euro(prezzo())}`;
-    nota.textContent = inPromo ? 'Prezzo early bird: non si somma ad altri sconti.'
+    nota.textContent = inPromo ? 'Prezzo early bird: non si somma allo sconto per l\'addebito sul conto.'
       : metodo === 'sepa' ? `Con addebito sul conto risparmi ${euro(scontoIban)}.` : `Con addebito sul conto pagheresti ${euro(scontoIban)} in meno.`;
     if (Number(buono.sconto) > 0) { notaBuono.hidden = false; notaBuono.textContent = `Hai un buono di ${euro(buono.sconto)}: è già scalato dal prezzo.`; }
   };
@@ -1378,7 +1380,7 @@ function schedaPremi(dati, ricarica) {
   return h('section', { class: 'card' }, h('p', { class: 'hand' }, 'CODICI E PREMI'),
     premi.length ? h('div', { class: 'lista' }, ...premi.map((x) => h('div', { class: 'riga' },
       h('div', { class: 'row' }, h('b', {}, x.nome), x.scade_il ? h('span', { class: 'muted' }, `fino al ${giornoBreve(x.scade_il)}`) : null),
-      x.descrizione ? h('p', { class: 'muted' }, x.descrizione) : null, h('p', { class: 'muted' }, COME_SI_USA[x.tipo] || ''), x.tipo === 'lezione_gratuita' ? sceltaLezione(x, ricarica) : null)))
+      x.descrizione ? h('p', { class: 'muted' }, x.descrizione) : null, x.tipo === 'buono_euro' && /Torneo di Natale/.test(x.descrizione || '') ? null : h('p', { class: 'muted' }, COME_SI_USA[x.tipo] || ''), x.tipo === 'lezione_gratuita' ? sceltaLezione(x, ricarica) : null)))
       : h('p', { class: 'muted' }, 'Qui trovi i premi dei tornei e quello che ricevi con un codice.'),
     ...amici.map((a) => h('p', {}, 'Il tuo codice da dare agli amici: ', h('b', {}, a.codice), ` (${a.premio.toLowerCase()} per loro${Number(a.usato) ? `, usato ${a.usato} ${Number(a.usato) === 1 ? 'volta' : 'volte'}` : ''}).`)),
     campo('Hai un codice?', codice), usa);
@@ -4574,7 +4576,11 @@ function schedeEventi(dati, io, ricarica) {
           else if (m.ricevuta_inviata) el.push(h('p', { class: 'muted' }, 'Ricevuta inviata: la verifichiamo e confermiamo il posto.'));
           else if (inRegistrazione()) el.push(h('p', { class: 'ok' }, 'Se hai appena pagato, lo stiamo registrando: la pagina si aggiorna da sola.'));
           else el.push(h('p', { class: 'allerta' }, `Da pagare: ${euro(m.da_pagare)}. Il posto è confermato con il pagamento.`),
-            (() => { const c = h('button', { class: 'btn', type: 'button' }, `Paga con carta · ${euro(m.da_pagare)}`); c.addEventListener('click', vaiAPagare(c, () => api.pagaEvento(e.id), ricarica)); return c; })(),
+            (() => { const c = h('button', { class: 'btn', type: 'button' }, `Paga con carta · ${euro(m.da_pagare)}`); c.addEventListener('click', vaiAPagare(c, () => api.pagaEvento(e.id), ricarica));
+              const nota = h('p', { class: 'ok', hidden: true });
+              if (torneo) api.buonoEvento(Number(m.da_pagare)).then((b) => { const sc = Number(b && b.sconto) || 0; if (sc > 0) { const resto = Math.round((Number(m.da_pagare) - sc) * 100) / 100;
+                c.textContent = `Paga con carta · ${euro(resto)}`; nota.hidden = false; nota.textContent = `🎁 Il tuo buono di benvenuto da ${euro(sc)} si scala pagando qui con la carta: paghi ${euro(resto)} invece di ${euro(m.da_pagare)}.`; } }).catch((er) => console.error(er));
+              return h('div', {}, nota, c); })(),
             h('button', { class: 'btn vuoto', type: 'button', onclick: () => {
               const file = h('input', { type: 'file', accept: 'image/*,application/pdf' });
               const invia = h('button', { class: 'btn', type: 'button', onclick: async () => { const f = file.files && file.files[0];
@@ -4597,7 +4603,8 @@ function schedeEventi(dati, io, ricarica) {
         const coppia = h('div', { class: 'azione' }, campo('Il tuo compagno o la tua compagna', nome), h('label', { class: 'spunta' }, est, h('span', {}, 'Non è iscritto alla scuola: lo iscrivo io e pago anche la sua quota.')), campoCell);
         const conto = h('p', { class: 'muted' });
         const dip = () => { coppia.hidden = come !== 'coppia'; campoCell.hidden = !est.checked; const n = torneo && come === 'coppia' && est.checked ? 2 : 1;
-          conto.textContent = liberi != null && liberi < n ? 'I posti sono finiti: entri in lista d\'attesa e non paghi nulla adesso.' : dati.ingressi > 0 && torneo ? `Hai un ingresso torneo da parte: lo usiamo per la tua quota.${n === 2 ? ` Resta da pagare ${euro(e.quota)} per il compagno.` : ''}` : `Quota: ${euro(Number(e.quota || 0) * n)}. Paghi con bonifico o in sede.`; };
+          conto.textContent = liberi != null && liberi < n ? 'I posti sono finiti: entri in lista d\'attesa e non paghi nulla adesso.' : dati.ingressi > 0 && torneo ? `Hai un ingresso torneo da parte: lo usiamo per la tua quota.${n === 2 ? ` Resta da pagare ${euro(e.quota)} per il compagno.` : ''}` : `Quota: ${euro(Number(e.quota || 0) * n)}. Paghi con la carta qui nell'app, con bonifico o in sede.${torneo && buonoQui > 0 ? ` Con la carta in app il tuo buono di benvenuto scala ${euro(buonoQui)}.` : ''}`; };
+        let buonoQui = 0; if (torneo) api.buonoEvento(Number(e.quota || 0)).then((b) => { buonoQui = Number(b && b.sconto) || 0; dip(); }).catch((er) => console.error(er));
         est.addEventListener('change', dip);
         const ok = h('button', { class: 'btn', type: 'button' }, 'Conferma l\'iscrizione');
         ok.addEventListener('click', async () => { const inCoppia = torneo && come === 'coppia';

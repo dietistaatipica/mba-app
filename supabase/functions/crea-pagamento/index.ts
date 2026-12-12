@@ -119,6 +119,15 @@ Deno.serve(async (req) => {
       if (!(prezzo > 0)) return json(req, { error: "La quota risulta già pagata." }, 409);
       descrizione = `${e.nome} - quota di iscrizione`;
       meta = { ...meta, evento_id: e.id };
+      // Il buono di benvenuto (5 euro) si scala anche dalla quota del torneo, se non e' gia' stato usato.
+      if (e.tipo === "torneo") {
+        const { data: buoni } = await utente.rpc("buoni_scalabili_evento", { prezzo });
+        if (buoni && Number(buoni.sconto) > 0 && Array.isArray(buoni.ids) && buoni.ids.length) {
+          prezzo = Math.round((prezzo - Number(buoni.sconto)) * 100) / 100;
+          descrizione += ` - buono di ${Number(buoni.sconto)} euro già scalato`;
+          meta = { ...meta, buoni: buoni.ids.join(",") };
+        }
+      }
     } else if (tipo === "pak11") {
       const { data: o, error: e1 } = await utente.rpc("pak_offerta");
       if (e1) { console.error(e1); return json(req, { error: `Non riesco a leggere il Pak 11: ${e1.message}` }, 500); }
